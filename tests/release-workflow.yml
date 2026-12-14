@@ -1,0 +1,35 @@
+# Construit une archive de déploiement propre et l'attache à chaque release publiée.
+# Déclenché quand tu publies une release sur GitHub : il garde tes notes et ajoute juste le .zip.
+name: Release asset
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build clean deploy zip
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          STAGE="$RUNNER_TEMP/shaarlite"
+          mkdir -p "$STAGE"
+          cp -a . "$STAGE"
+          rm -rf "$STAGE/.git" "$STAGE/.github" "$STAGE/tests" "$STAGE/.gitignore"
+          find "$STAGE" -name '.DS_Store' -delete
+          ( cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/shaarlite-${TAG}.zip" shaarlite )
+          unzip -l "shaarlite-${TAG}.zip"
+
+      - name: Attach to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: shaarlite-${{ github.event.release.tag_name }}.zip
