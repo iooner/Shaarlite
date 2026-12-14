@@ -40,15 +40,15 @@ function layout(string $title, string $body, array $o = []): string
         . '<button>OK</button></form>';
     // page épurée (ajout d'un lien, fenêtre du bookmarklet) : ni en-tête ni pied de page
     $min = !empty($o['minimal']);
-    $header = $min ? '' : '<header class="top"><a class="brand" href="' . e(url('/')) . '">' . e($site) . '</a>' . $search . '<nav>' . $nav . '</nav></header>';
+    $theme = '<span class="theme" role="group" aria-label="Thème" hidden><button type="button" value="light" aria-label="Thème clair" title="Clair"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5a1 1 0 0 1 1 1v1.5a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1zm0 16.5a1 1 0 0 1 1 1V21a1 1 0 1 1-2 0v-1.5a1 1 0 0 1 1-1zM21 11a1 1 0 1 1 0 2h-1.5a1 1 0 1 1 0-2H21zM4.5 11a1 1 0 1 1 0 2H3a1 1 0 1 1 0-2h1.5zm13.9-5.9a1 1 0 0 1 0 1.4l-1 1a1 1 0 1 1-1.4-1.4l1-1a1 1 0 0 1 1.4 0zM7 16.9a1 1 0 0 1 0 1.5l-1 1a1 1 0 0 1-1.5-1.5l1-1a1 1 0 0 1 1.5 0zm11.4.1a1 1 0 0 1 0 1.4l-1 1a1 1 0 0 1-1.4-1.5l1-1a1 1 0 0 1 1.4 0zM7 5.1a1 1 0 0 1 0 1.5L6 7.6A1 1 0 0 1 4.6 6.2l1-1a1 1 0 0 1 1.4 0z"/></svg></button><button type="button" value="dark" aria-label="Thème sombre" title="Sombre"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.03-.92-.1-1.36a5.5 5.5 0 0 1-7.54-7.54A9.1 9.1 0 0 0 12 3z"/></svg></button><button type="button" value="auto" aria-label="Thème système" title="Système"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5v2h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-2H6a2 2 0 0 1-2-2V5zm2 0v9h12V5H6z"/></svg></button></span>';
+    $header = $min ? '' : '<header class="top"><a class="brand" href="' . e(url('/')) . '">' . e($site) . '</a>' . $search . '<nav>' . $nav . '</nav>' . $theme . '</header>';
     $footer = $min ? '' : '<footer class="foot">' . e($site) . ' · <a href="' . e(url('/feed/atom')) . '">Atom</a> · <a href="' . e(url('/feed/rss')) . '">RSS</a>'
             . '<br>Crafted with ❤️ in 🇧🇪 by <a href="https://iooner.io/" rel="noopener">iooner</a> - '
             . '<a href="https://github.com/iooner/Shaarlite" rel="noopener">GitHub</a>'
             . '<br>Librement inspiré de <a href="https://github.com/shaarli/Shaarli" rel="noopener">Shaarli</a>, créé par '
             . '<a href="https://sebsauvage.net/" rel="noopener">Sébastien Sauvage</a> et '
             . '<a href="https://github.com/shaarli/Shaarli/graphs/contributors" rel="noopener">ses contributeurs</a>.'
-            . '<br><span class="theme" role="group" aria-label="Thème" hidden><button type="button" value="light">Jour</button>'
-            . '<button type="button" value="dark">Nuit</button><button type="button" value="auto">Système</button></span></footer>';
+            . '</footer>';
     return '<!doctype html><html lang="' . e((string) cfg('lang', 'fr')) . '"' . (!empty($o['close']) ? ' data-close' : '') . '><head><meta charset="utf-8">'
         . '<meta name="viewport" content="width=device-width, initial-scale=1">'
         . '<title>' . e($full) . '</title>' . $head
@@ -115,10 +115,11 @@ function render_link(array $l, bool $admin, string $back = '/'): string
         }
         $tags .= '<a class="tag" href="' . e(url('/', ['searchtags' => $t])) . '">' . e($t) . '</a>';
     }
+    $newtab = cfg('links_new_tab') ? ' target="_blank" rel="noopener noreferrer"' : ' rel="noopener"';
     $h = '<article class="link' . ($l['private'] ? ' private' : '') . ($admin && $l['flagged'] ? ' flagged' : '') . ($ai && $admin ? ' ai' : '') . '">'
         . ($ai && $admin ? '<a class="aimark" href="' . e(url('/', ['searchtags' => AI_TAG])) . '" title="Description ou tags complétés par une IA" aria-label="Complété par une IA">'
             . '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 1.5a1.6 1.6 0 0 1 .9 2.9V6H17a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h4.1V4.4A1.6 1.6 0 0 1 12 1.5zM7 8a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H7zm2.2 2.6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm5.6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM9 15.2h6v1.3H9v-1.3zM1.5 11.5h1.6v4H1.5v-4zm19.4 0h1.6v4h-1.6v-4z"/></svg></a>' : '')
-        . '<h2><a href="' . e(link_href($l)) . '" rel="noopener">' . e($l['title']) . '</a></h2>';
+        . '<h2><a href="' . e(link_href($l)) . '"' . ($isHttp ? $newtab : ' rel="noopener"') . '>' . e($l['title']) . '</a></h2>';
     if ($isHttp) {
         $h .= '<p class="url">' . e(short_url_label($l['url'])) . '</p>';
     }
@@ -191,7 +192,8 @@ function view_link_form(array $l, ?int $id, string $source, string $notice = '')
         . '<label>Description<textarea name="description" rows="7">' . e($l['description']) . '</textarea></label>'
         . '<p class="suggest"><button name="suggest" value="1" formnovalidate title="Lit la page et reprend la description qu’elle fournit">Proposer une description</button>'
         . ' <small>reprend le résumé fourni par la page ; rien n’est enregistré tant que vous n’avez pas validé</small></p>'
-        . '<label>Tags <small>(séparés par des espaces)</small><input type="text" name="tags" value="' . e($l['tags']) . '" autocapitalize="off" autocomplete="off"></label>'
+        . '<label>Tags <small>(séparés par des espaces ; un tag commençant par un point, <code>.perso</code>, reste visible de vous seul)</small>'
+        . '<input type="text" name="tags" value="' . e($l['tags']) . '" autocapitalize="off" autocomplete="off" data-tags></label>'
         . '<label class="inline"><input type="checkbox" name="private" value="1"' . ($l['private'] ? ' checked' : '') . '> Privé</label>'
         . '<p><button class="primary">Enregistrer</button> <a href="' . e(url('/')) . '">Annuler</a></p></form>';
     if ($id) {

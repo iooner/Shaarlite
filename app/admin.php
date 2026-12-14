@@ -92,7 +92,7 @@ function page_install(bool $post): void
             $c += [
                 'password_hash' => password_hash($p1, defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT),
                 'db' => 'links-' . bin2hex(random_bytes(12)) . '.db', // nom imprévisible : non téléchargeable même sans .htaccess
-                'per_page' => 20, 'default_private' => 0, 'lang' => 'fr', 'auto_check' => 0,
+                'per_page' => 20, 'default_private' => 0, 'links_new_tab' => 0, 'lang' => 'fr', 'auto_check' => 0,
                 'update_check' => empty($_POST['update_check']) ? 0 : 1,
             ];
             if (!config_write($c, true)) {
@@ -613,6 +613,7 @@ function page_settings(bool $post): void
         $new['timezone'] = str_param($_POST, 'timezone', 60);
         $new['per_page'] = max(5, min(100, (int) ($_POST['per_page'] ?? 20)));
         $new['default_private'] = empty($_POST['default_private']) ? 0 : 1;
+        $new['links_new_tab'] = empty($_POST['links_new_tab']) ? 0 : 1;
         $new['auto_check'] = empty($_POST['auto_check']) ? 0 : 1;
         $new['noindex'] = empty($_POST['noindex']) ? 0 : 1;
         $new['update_check'] = empty($_POST['update_check']) ? 0 : 1;
@@ -661,7 +662,7 @@ function page_settings(bool $post): void
                 $msg[] = 'Écriture de la configuration impossible.';
             }
         } else {
-            $c = array_merge($c, array_intersect_key($new, array_flip(['title', 'base_url', 'timezone', 'per_page', 'default_private', 'auto_check', 'noindex', 'update_check'])));
+            $c = array_merge($c, array_intersect_key($new, array_flip(['title', 'base_url', 'timezone', 'per_page', 'default_private', 'links_new_tab', 'auto_check', 'noindex', 'update_check'])));
         }
     }
     $h = admin_tabs('settings');
@@ -683,6 +684,7 @@ function page_settings(bool $post): void
         . '</section>'
         . '<section class="card form"><h2>Options</h2>'
         . $opt('default_private', 'Nouveaux liens privés par défaut', 'La case « Privé » est cochée d’office à l’ajout.')
+        . $opt('links_new_tab', 'Ouvrir les liens dans un nouvel onglet', 'Les liens de la liste s’ouvrent dans un onglet séparé.')
         . $opt('auto_check', 'Contrôle des liens en arrière-plan', 'Quelques liens sont vérifiés quand vous êtes connecté.')
         . $opt('update_check', 'Me prévenir des mises à jour', 'Le site interroge GitHub une fois par jour. Rien n’est installé automatiquement.')
         . $opt('noindex', 'Site de test', 'Demande aux moteurs de recherche de ne pas l’indexer.')

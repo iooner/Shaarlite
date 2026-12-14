@@ -309,6 +309,17 @@ BK="$(adm -d "csrf=$G&source=bookmarklet" --data-urlencode 'url=https://example.
 has "bookmarklet : la fenêtre se ferme" '<html lang="fr" data-close>' "$BK"; hasnt "bookmarklet : aucun script dans le corps" '<body.*<script' "$BK"
 hasnt "page ordinaire : pas de fermeture" 'data-close' "$(anon "$B/")"
 
+# ---------- ouvrir dans un nouvel onglet (option) ----------
+adm -o /dev/null -d "csrf=$G" --data-urlencode 'url=https://example.org/nt' -d 'title=Onglet' "$B/admin/shaare"
+hasnt "par défaut : pas de target _blank" 'target="_blank"' "$(anon "$B/?searchterm=Onglet")"
+adm -o /dev/null -d "csrf=$(adm "$B/admin/settings" | tok)&title=Test&base_url=$B&timezone=Europe/Brussels&per_page=20&username=moi&links_new_tab=1" "$B/admin/settings"
+has "option activée : target _blank + noopener" 'target="_blank" rel="noopener noreferrer"' "$(anon "$B/?searchterm=Onglet")"
+hasnt "note interne : pas de nouvel onglet" 'shaare/[A-Za-z0-9_-]*" target="_blank"' "$(anon "$B/?notes=1")"
+has "thème en icônes dans l'en-tête" 'class="theme" role="group"' "$(anon "$B/")"
+has "champ Tags marqué pour les bulles" 'name="tags"[^>]*data-tags' "$(adm "$B/admin/shaare")"
+has "aide sur les tags réservés" 'reste visible de vous seul' "$(adm "$B/admin/shaare")"
+adm -o /dev/null -d "csrf=$(adm "$B/admin/settings" | tok)&title=Test&base_url=$B&timezone=Europe/Brussels&per_page=20&username=moi&links_new_tab=0" "$B/admin/settings"
+
 # ---------- sous-dossier ----------
 t "préfixe de sous-dossier exact" "/liensfoo/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liensfoo/x"; require "app/lib.php"; echo req_path("/liens");')"
 t "préfixe de sous-dossier retiré" "/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liens/x"; require "app/lib.php"; echo req_path("/liens");')"

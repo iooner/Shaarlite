@@ -89,6 +89,10 @@ Pour remplacer un Shaarli en ligne : installez Shaarlite sur une adresse proviso
 - Le bookmarklet existant (`/admin/shaare?post=…` et l'ancien `/?post=…`).
 - En plus : `/sitemap.xml` et `/robots.txt`.
 
+## Tags réservés
+
+Tout tag qui commence par un point est **privé** : il n'apparaît qu'une fois connecté, jamais pour les visiteurs — ni sur les fiches, ni dans le nuage de tags, ni dans les flux, ni via un filtre. Pratique pour organiser votre collection sans l'exposer : `.a-lire`, `.perso`, un tag de langue ou d'état. Dans le formulaire d'ajout, ils s'affichent en pointillé. C'est la convention des tags privés de Shaarli.
+
 ## Mises à jour
 
 Si vous le demandez (case cochée à l'installation, modifiable dans Réglages), Shaarlite regarde une fois par

@@ -23,6 +23,9 @@ function ask_secret(string $label): string
 }
 
 $c['title'] = ask('Titre du site', $c['title'] ?? 'Mes liens');
+if (!str_ends_with($c['title'], ' - Shaarli(te)') && !is_installed()) {
+    $c['title'] .= ' - Shaarli(te)'; // même suffixe qu'à l'installation par le navigateur ; retirable ensuite
+}
 do {
     $c['base_url'] = rtrim(ask('Adresse du site (ex. https://liens.example.org)', $c['base_url'] ?? ''), '/');
 } while (!preg_match('~^https?://[^/\s]+(/[^\s?#]*)?$~', $c['base_url']) && print("Adresse invalide.\n"));

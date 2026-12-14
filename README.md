@@ -86,6 +86,10 @@ the option.
 - The existing bookmarklet (`/admin/shaare?post=…` and the older `/?post=…`).
 - Added: `/sitemap.xml` and `/robots.txt`.
 
+## Reserved tags
+
+Any tag that starts with a dot is **private**: it shows only when you are signed in, and never to visitors — not on link cards, in the tag cloud, in feeds, or through a tag filter. Use them to organize your own collection without exposing it: `.to-read`, `.perso`, a language or status tag. In the add/edit form they appear with a dashed outline. This is the same convention as Shaarli's private tags.
+
 ## Updates
 
 If you ask for it (a box ticked at setup, changeable in the settings), Shaarlite checks once a day whether a
