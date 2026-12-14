@@ -90,11 +90,22 @@ the option.
 
 Any tag that starts with a dot is **private**: it shows only when you are signed in, and never to visitors — not on link cards, in the tag cloud, in feeds, or through a tag filter. Use them to organize your own collection without exposing it: `.to-read`, `.perso`, a language or status tag. In the add/edit form they appear with a dashed outline. This is the same convention as Shaarli's private tags.
 
+## Appearance and options
+
+A few things can be changed in **Settings**, once signed in:
+
+- **Theme**: light, dark or follow the system, switched from icons in the header.
+- **Accent colour**: a colour of your own for the light theme and for the dark theme (Settings → Appearance).
+- **Open links in a new tab**: the link title and its archive.org copy open in a new tab.
+- **Click counter**: outgoing clicks are counted per link and shown to the administrator only; on by default, can be turned off.
+
+In the add and edit forms, the tag field shows each tag as a removable bubble.
+
 ## Updates
 
 If you ask for it (a box ticked at setup, changeable in the settings), Shaarlite checks once a day whether a
 new version has been published on GitHub. When there is one, a banner is shown to the logged-in administrator
-with a link to the release notes.
+with a link to the release notes. Nothing is ever downloaded or installed automatically.
 
 **One-click update.** From *Admin → Tools → Version*, the button installs the new version after asking for your password. Before replacing anything, the current code, the configuration and the database are copied to `data/backup/` (the last three are kept); your data folder is never written to. The archive is downloaded over HTTPS from this repository's release only, its SHA-256 is checked against the one GitHub publishes, and if anything fails midway the previous files are put back. It needs the PHP `curl` and `zip` extensions and files writable by the web server; otherwise, replace the files by hand as before.
 

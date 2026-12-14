@@ -276,7 +276,7 @@ function page_security(): void
     if ($first) {
         $h .= '<p>Shaarlite est installé. Avant d’y mettre vos liens, voici un contrôle de la configuration de ce serveur.</p>';
     }
-    $h .= '<p class="notice' . ($n['fail'] ? ' warn' : '') . '">' . $n['ok'] . ' point' . ($n['ok'] > 1 ? 's' : '') . ' OK'
+    $h .= '<p class="notice' . ($n['fail'] ? ' warn' : ($n['warn'] ? '' : ' ok')) . '">' . $n['ok'] . ' point' . ($n['ok'] > 1 ? 's' : '') . ' OK'
         . ($n['fail'] ? ', <b>' . $n['fail'] . ' à corriger</b>' : '') . ($n['warn'] ? ', ' . $n['warn'] . ' à améliorer' : '')
         . ($n['unknown'] ? ', ' . $n['unknown'] . ' non vérifiable' . ($n['unknown'] > 1 ? 's' : '') : '') . '.</p><ul class="checks">';
     foreach ($checks as [$st, $title, $detail]) {
@@ -341,7 +341,7 @@ function page_tools(string $flash = '', bool $error = false): void
         . "window.open(" . json_encode(abs_url('/admin/shaare'), JSON_UNESCAPED_SLASHES) . "+'?post='+encodeURIComponent(u)+'&title='+encodeURIComponent(t)+'&description='+encodeURIComponent(d)+'&source=bookmarklet','_blank','menubar=no,height=800,width=600,toolbar=no,scrollbars=yes,status=no');})();";
     $h = admin_tabs('tools');
     if ($flash !== '') {
-        $h .= '<p class="notice' . ($error ? ' warn' : '') . '">' . e($flash) . '</p>';
+        $h .= '<p class="notice ' . ($error ? 'warn' : 'ok') . '">' . e($flash) . '</p>';
     }
     $exp = meta_get('data_exposed', '?');
     if ($exp === '1') {
@@ -452,7 +452,7 @@ function page_welcome(string $flash = '', bool $done = false): void
     $n = (int) q('SELECT COUNT(*) FROM links')->fetchColumn();
     $h = '<h1>Vos liens</h1>';
     if ($flash !== '') {
-        $h .= '<p class="notice' . ($done ? '' : ' warn') . '">' . e($flash) . '</p>';
+        $h .= '<p class="notice ' . ($done ? 'ok' : 'warn') . '">' . e($flash) . '</p>';
     }
     if ($done) {
         $priv = (int) q('SELECT COUNT(*) FROM links WHERE private=1')->fetchColumn();
@@ -585,7 +585,7 @@ function page_tags(bool $post): void
 
     $h = admin_tabs('tags');
     if ($ok !== '') {
-        $h .= '<p class="notice">' . e($ok) . '</p>';
+        $h .= '<p class="notice ok">' . e($ok) . '</p>';
     }
     if ($err !== '') {
         $h .= '<p class="notice warn">' . e($err) . '</p>';
@@ -697,7 +697,7 @@ function page_settings(bool $post): void
     }
     $h = admin_tabs('settings');
     if ($ok !== '') {
-        $h .= '<p class="notice">' . e($ok) . '</p>';
+        $h .= '<p class="notice ok">' . e($ok) . '</p>';
     }
     foreach ($msg as $m) {
         $h .= '<p class="notice warn">' . e($m) . '</p>';

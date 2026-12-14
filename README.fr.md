@@ -93,6 +93,17 @@ Pour remplacer un Shaarli en ligne : installez Shaarlite sur une adresse proviso
 
 Tout tag qui commence par un point est **privé** : il n'apparaît qu'une fois connecté, jamais pour les visiteurs — ni sur les fiches, ni dans le nuage de tags, ni dans les flux, ni via un filtre. Pratique pour organiser votre collection sans l'exposer : `.a-lire`, `.perso`, un tag de langue ou d'état. Dans le formulaire d'ajout, ils s'affichent en pointillé. C'est la convention des tags privés de Shaarli.
 
+## Apparence et options
+
+Quelques réglages disponibles dans **Réglages**, une fois connecté :
+
+- **Thème** : clair, sombre ou selon le système, changé via des pictogrammes dans l'en-tête.
+- **Couleur d'accent** : une couleur à vous pour le thème clair et pour le thème sombre (Réglages → Apparence).
+- **Ouvrir les liens dans un nouvel onglet** : le titre du lien et sa copie archive.org s'ouvrent dans un nouvel onglet.
+- **Compteur de clics** : les clics sortants sont comptés par lien et affichés à l'administrateur seul ; activé par défaut, désactivable.
+
+Dans les formulaires d'ajout et d'édition, le champ des tags affiche chaque tag sous forme de bulle supprimable.
+
 ## Mises à jour
 
 Si vous le demandez (case cochée à l'installation, modifiable dans Réglages), Shaarlite regarde une fois par

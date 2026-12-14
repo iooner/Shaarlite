@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 const ROOT = __DIR__ . '/..';
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 const SESSION_TTL = 2592000; // 30 jours
 
 /* ---------- config / base ---------- */

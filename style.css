@@ -1,6 +1,6 @@
-:root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--fg:#1d1d1b;--mut:#6b6a65;--line:#e3e1da;--acc:#0b6e4f;--warn:#b45309;--del:#c62828;--tag:#edf3ef}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141513;--card:#1c1e1b;--fg:#e8e6e0;--mut:#9a988f;--line:#2e302c;--acc:#5fc9a0;--warn:#f0a44b;--del:#ff6b6b;--tag:#22302a}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#141513;--card:#1c1e1b;--fg:#e8e6e0;--mut:#9a988f;--line:#2e302c;--acc:#5fc9a0;--warn:#f0a44b;--del:#ff6b6b;--tag:#22302a}:root[data-theme=light]{color-scheme:light}
+:root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--fg:#1d1d1b;--mut:#6b6a65;--line:#e3e1da;--acc:#0b6e4f;--warn:#b45309;--del:#c62828;--ok:#1b7a3d;--tag:#edf3ef}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141513;--card:#1c1e1b;--fg:#e8e6e0;--mut:#9a988f;--line:#2e302c;--acc:#5fc9a0;--warn:#f0a44b;--del:#ff6b6b;--ok:#5fd08a;--tag:#22302a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141513;--card:#1c1e1b;--fg:#e8e6e0;--mut:#9a988f;--line:#2e302c;--acc:#5fc9a0;--warn:#f0a44b;--del:#ff6b6b;--ok:#5fd08a;--tag:#22302a}:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
@@ -45,7 +45,7 @@ button.linklike{border:0;background:none;padding:0;color:var(--acc)}
 header.top .theme{margin-left:auto}
 .foot{max-width:52rem;margin:0 auto;padding:1rem;color:var(--mut);font-size:.82rem;border-top:1px solid var(--line)}
 code{font-size:.85em;overflow-wrap:anywhere}
-.notice.warn{border-color:var(--del);border-left-width:4px;color:var(--del);background:color-mix(in srgb,var(--del) 9%,var(--card));font-weight:600}
+.notice.ok{border-color:var(--ok);border-left-width:4px;color:var(--ok);background:color-mix(in srgb,var(--ok) 9%,var(--card));font-weight:600}.notice.ok::before{content:"✓ "}.notice.warn{border-color:var(--del);border-left-width:4px;color:var(--del);background:color-mix(in srgb,var(--del) 9%,var(--card));font-weight:600}
 select,input[type=file]{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:.45rem;padding:.4rem .5rem;width:100%}
 h2{font-size:1.05rem;margin:1.6rem 0 .4rem}main ul{padding-left:1.2rem}
 .choice{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:.2rem 1rem 1rem;margin:1rem 0}

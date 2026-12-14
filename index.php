@@ -263,7 +263,7 @@ function route(string $m, string $path): void
         }
         $id = save_link($id, $u, $l['title'], $l['description'], explode(' ', $l['tags']) === [''] ? [] : explode(' ', $l['tags']), (bool) $l['private']);
         if ($source === 'bookmarklet') {
-            echo layout('Enregistré', '<p class="notice">Lien enregistré. Vous pouvez fermer cette fenêtre.</p>', ['noindex' => true, 'minimal' => true, 'close' => true]);
+            echo layout('Enregistré', '<p class="notice ok">Lien enregistré. Vous pouvez fermer cette fenêtre.</p>', ['noindex' => true, 'minimal' => true, 'close' => true]);
             return;
         }
         redirect(url('/shaare/' . get_link($id)['shorturl']));
