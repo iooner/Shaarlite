@@ -229,7 +229,7 @@ function route(string $m, string $path): void
             fail(400, 'Suppression non confirmée.');
         }
         delete_link((int) $_POST['id']);
-        redirect(url('/'));
+        redirect(local_target(str_param($_POST, 'back', 2500))); // retour à la liste d'où l'on vient
     }
     if (!$get && $path === '/admin/check') {
         require_admin();

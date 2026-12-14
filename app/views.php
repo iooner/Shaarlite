@@ -118,7 +118,12 @@ function render_link(array $l, bool $admin, string $back = '/'): string
         $h .= '<a href="' . e(archive_url($l)) . '" rel="noopener nofollow">archive</a>';
     }
     if ($admin) {
-        $h .= '<a href="' . e(url('/admin/shaare/' . $l['id'])) . '">éditer</a>';
+        $h .= '<a href="' . e(url('/admin/shaare/' . $l['id'])) . '">éditer</a>'
+            // suppression en deux clics, sans JavaScript : le premier ouvre, le second confirme
+            . '<details class="del"><summary>supprimer</summary><form method="post" action="' . e(url('/admin/shaare/delete')) . '">' . csrf_field()
+            . '<input type="hidden" name="id" value="' . (int) $l['id'] . '"><input type="hidden" name="confirm" value="1">'
+            . '<input type="hidden" name="back" value="' . e(str_starts_with($back, '/shaare/') ? '/' : $back) . '">'
+            . '<button class="linklike" title="Supprimer définitivement ce lien">Confirmer ?</button></form></details>';
     }
     $h .= '<span class="tags">' . $tags . '</span></footer>';
 

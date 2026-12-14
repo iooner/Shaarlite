@@ -241,6 +241,18 @@ t "/open-search : description valide" 0 "$(anon "$B/open-search" | php -r '$d=ne
 has "/open-search : modèle de recherche" 'searchterm={searchTerms}' "$(anon "$B/open-search")"
 t "/tags/cloud répond" 200 "$(code anon "$B/tags/cloud")"
 
+# ---------- suppression depuis la liste ----------
+adm -o /dev/null -d "csrf=$G" --data-urlencode 'url=https://example.org/a-supprimer' -d 'title=Jetable&tags=jetable' "$B/admin/shaare"
+DI="$(sql "SELECT id FROM links WHERE title='Jetable'")"
+has "bouton supprimer à côté d'éditer" 'Confirmer ?' "$(adm "$B/?searchtags=jetable")"
+hasnt "pas de bouton supprimer pour un visiteur" 'Confirmer ?\|class="del"' "$(anon "$B/")"
+t "suppression par un visiteur refusée" 1 "$(anon -o /dev/null -d "csrf=$(anon "$B/login" | tok)&id=$DI&confirm=1" "$B/admin/shaare/delete"; sql "SELECT COUNT(*) FROM links WHERE id=$DI")"
+t "suppression sans jeton refusée" 403 "$(code adm -d "id=$DI&confirm=1" "$B/admin/shaare/delete")"
+t "suppression : retour à la liste d'origine" "/?searchtags=livre&page=1" "$(adm -D- -o /dev/null -d "csrf=$G&id=$DI&confirm=1" --data-urlencode 'back=/?searchtags=livre&page=1' "$B/admin/shaare/delete" | grep -i '^location:' | cut -d' ' -f2 | tr -d '\r')"
+t "lien supprimé" 0 "$(sql "SELECT COUNT(*) FROM links WHERE id=$DI")"
+t "tags du lien supprimés" 0 "$(sql "SELECT COUNT(*) FROM tags WHERE tag='jetable'")"
+hasnt "retour après suppression : pas de redirection externe" 'evil' "$(adm -D- -o /dev/null -d "csrf=$G&id=999999&confirm=1" --data-urlencode 'back=//evil.example' "$B/admin/shaare/delete" | grep -i '^location:')"
+
 # ---------- sous-dossier ----------
 t "préfixe de sous-dossier exact" "/liensfoo/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liensfoo/x"; require "app/lib.php"; echo req_path("/liens");')"
 t "préfixe de sous-dossier retiré" "/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liens/x"; require "app/lib.php"; echo req_path("/liens");')"

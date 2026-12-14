@@ -1,6 +1,6 @@
-:root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--fg:#1d1d1b;--mut:#6b6a65;--line:#e3e1da;--acc:#0b6e4f;--warn:#b45309;--tag:#edf3ef}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141513;--card:#1c1e1b;--fg:#e8e6e0;--mut:#9a988f;--line:#2e302c;--acc:#5fc9a0;--warn:#f0a44b;--tag:#22302a}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#141513;--card:#1c1e1b;--fg:#e8e6e0;--mut:#9a988f;--line:#2e302c;--acc:#5fc9a0;--warn:#f0a44b;--tag:#22302a}:root[data-theme=light]{color-scheme:light}
+:root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--fg:#1d1d1b;--mut:#6b6a65;--line:#e3e1da;--acc:#0b6e4f;--warn:#b45309;--del:#c62828;--tag:#edf3ef}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141513;--card:#1c1e1b;--fg:#e8e6e0;--mut:#9a988f;--line:#2e302c;--acc:#5fc9a0;--warn:#f0a44b;--del:#ff6b6b;--tag:#22302a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141513;--card:#1c1e1b;--fg:#e8e6e0;--mut:#9a988f;--line:#2e302c;--acc:#5fc9a0;--warn:#f0a44b;--del:#ff6b6b;--tag:#22302a}:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
@@ -86,3 +86,4 @@ input.short{max-width:6rem}.actions{margin-top:1rem}
 .theme{display:inline-flex;gap:.2rem;margin-top:.5rem}.theme[hidden]{display:none}.theme button{font-size:.78rem;padding:.1rem .55rem;border-radius:1rem;color:var(--mut)}.theme button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);font-weight:600}
 .redirs{list-style:none;padding:0;margin:.4rem 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.3rem 1rem;font-size:.9rem}.redirs li{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}.redirs form{margin-left:auto}.redirs button{font-size:.8rem;color:var(--mut)}
 .cloud.pick{line-height:2}.cloud.pick sup{color:var(--mut);margin-left:.15rem}.card h2 small{font-weight:400;color:var(--mut)}
+details.del{display:inline;font-size:inherit}details.del summary{display:inline;list-style:none;cursor:pointer;color:var(--mut)}details.del summary::-webkit-details-marker{display:none}details.del summary:hover{color:var(--del)}details.del[open] summary{display:none}details.del[open]::details-content{display:contents}details.del form{display:inline;margin:0}details.del button{color:var(--del);font-weight:700}
