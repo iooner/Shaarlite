@@ -18,13 +18,13 @@ function parse_import(string $raw): array
     if (str_starts_with($head, '<?php')) {
         $items = parse_datastore($raw);
         return $items === null
-            ? ['format' => 'datastore', 'items' => [], 'error' => 'Fichier datastore.php illisible.']
+            ? ['format' => 'datastore', 'items' => [], 'error' => t('import.err_datastore')]
             : ['format' => 'datastore', 'items' => $items];
     }
     if ($head !== '' && ($head[0] === '[' || $head[0] === '{')) {
         $j = json_decode($raw, true);
         if (!is_array($j)) {
-            return ['format' => 'json', 'items' => [], 'error' => 'JSON invalide.'];
+            return ['format' => 'json', 'items' => [], 'error' => t('import.err_json')];
         }
         // Forme étendue : {"links": [...], "tag_redirects": {"ancien": "nouveau"}} — liens et tags renommés en un seul fichier
         $redirects = [];
@@ -49,7 +49,7 @@ function parse_import(string $raw): array
     if (stripos($head, 'NETSCAPE-Bookmark') !== false || stripos($raw, '<DT>') !== false) {
         return ['format' => 'html', 'items' => parse_netscape($raw)];
     }
-    return ['format' => '?', 'items' => [], 'error' => 'Format non reconnu (attendu : datastore.php, JSON de l’API Shaarli ou export HTML).'];
+    return ['format' => '?', 'items' => [], 'error' => t('import.err_format')];
 }
 
 /** Date sous n'importe quelle forme rencontrée -> timestamp, ou null. */

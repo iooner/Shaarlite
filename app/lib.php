@@ -5,6 +5,8 @@ const ROOT = __DIR__ . '/..';
 const APP_VERSION = '1.1.1';
 const SESSION_TTL = 2592000; // 30 jours
 
+require_once __DIR__ . '/i18n.php';
+
 /* ---------- config / base ---------- */
 
 /**
@@ -679,19 +681,19 @@ function check_post(): void
         $own = $p['scheme'] . '://' . $p['host'] . (isset($p['port']) ? ':' . $p['port'] : '');
         $sent = (string) preg_replace('~^https?://~i', '', $origin);
         if (!hash_equals($own, $origin) && !hash_equals((string) ($_SERVER['HTTP_HOST'] ?? ''), $sent)) {
-            fail(403, 'Origine refusée.');
+            fail(403, t('err.origin'));
         }
     }
     $sent = $_POST['csrf'] ?? '';
     if (!is_string($sent) || $sent === '') {
-        fail(403, 'Jeton de formulaire invalide ou expiré. Rechargez la page.');
+        fail(403, t('err.csrf'));
     }
     // Connecté : seul le jeton de la session est accepté. Visiteur : jeton signé (il ne sert qu'à la connexion).
     $ok = is_admin()
         ? (!empty($_SESSION['csrf']) && hash_equals((string) $_SESSION['csrf'], $sent))
         : anon_token_valid($sent);
     if (!$ok) {
-        fail(403, 'Jeton de formulaire invalide ou expiré. Rechargez la page.');
+        fail(403, t('err.csrf'));
     }
 }
 
@@ -890,7 +892,7 @@ function fail(int $code, string $msg): never
     http_response_code($code);
     header('Cache-Control: no-store');
     if (function_exists('layout')) {
-        echo layout($code . ' – ' . $msg, '<p class="notice warn">' . e($msg) . '</p><p><a href="' . e(url('/')) . '">Retour à l’accueil</a></p>', ['noindex' => true]);
+        echo layout($code . ' – ' . $msg, '<p class="notice warn">' . e($msg) . '</p><p><a href="' . e(url('/')) . '">' . t('err.back_home') . '</a></p>', ['noindex' => true]);
     } else {
         header('Content-Type: text/plain; charset=utf-8');
         echo $msg, "\n";

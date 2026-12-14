@@ -104,6 +104,10 @@ Quelques réglages disponibles dans **Réglages**, une fois connecté :
 
 Dans les formulaires d'ajout et d'édition, le champ des tags affiche chaque tag sous forme de bulle supprimable.
 
+## Traductions
+
+L'interface est fournie en français et en anglais ; l'administrateur choisit la langue dans les réglages. Chaque langue est un fichier JSON dans `app/lang/`, le français servant de référence. Ajouter une langue revient à copier `fr.json`, traduire les valeurs et ouvrir une pull request — elle apparaît alors seule dans les réglages. Voir `app/lang/README.md` ; `php bin/lang.php` vérifie qu'un fichier n'a ni clé manquante ni clé inconnue.
+
 ## Mises à jour
 
 Si vous le demandez (case cochée à l'installation, modifiable dans Réglages), Shaarlite regarde une fois par

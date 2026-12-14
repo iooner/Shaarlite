@@ -30,12 +30,15 @@ GH=$((PORT+1)) # faux GitHub pour tester la mise à jour en un clic
 SHAARLITE_UPDATE_API="http://localhost:$GH/latest" PHP_CLI_SERVER_WORKERS=3 php -S "localhost:$PORT" index.php >"$TMP/server.log" 2>&1 & PID=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do anon -o /dev/null "$B/" && break; sleep 0.3; done
 
+# ---------- langues ----------
+t "fichiers de langue cohérents (clés, JSON, _name)" 0 "$(php "$SRC/bin/lang.php" >/dev/null 2>&1; echo $?)"
+
 # ---------- avant l'installation ----------
 t "tout renvoie vers /install" 302 "$(code anon "$B/")"
 H="$(anon -D- -o /dev/null "$B/install")"
 has "install : script-src autorisé (thème)" "script-src 'self'" "$H"
 t "install : mot de passe trop court refusé" 0 "$(anon -o /dev/null -d 'title=T&username=moi&password=court&password2=court&base_url='"$B"'&timezone=UTC' "$B/install"; [ -f data/config.php ] && echo 1 || echo 0)"
-adm -o /dev/null -d "title=Test&username=moi&password=$PASS&password2=$PASS&base_url=$B&timezone=Europe/Brussels" "$B/install"
+adm -o /dev/null -d "title=Test&username=moi&password=$PASS&password2=$PASS&base_url=$B&timezone=Europe/Brussels&lang=fr" "$B/install"
 t "installation faite" 1 "$([ -f data/config.php ] && echo 1 || echo 0)"
 t "config.php en 600" 600 "$(stat -c %a data/config.php 2>/dev/null || stat -f %Lp data/config.php)"
 t "seconde installation refusée" 403 "$(code anon -d "title=X&username=pirate&password=$PASS&password2=$PASS&base_url=$B&timezone=UTC" "$B/install")"

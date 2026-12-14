@@ -43,6 +43,8 @@
         inner.setAttribute('autocomplete', 'off');
         inner.setAttribute('aria-label', input.getAttribute('aria-label') || 'Tags');
         if (input.getAttribute('list')) { inner.setAttribute('list', input.getAttribute('list')); }
+        var L_reserved = input.getAttribute('data-l-reserved') || 'Tag réservé, invisible pour les visiteurs';
+        var L_remove = input.getAttribute('data-l-remove') || 'Retirer {tag}';
         input.type = 'hidden';
         input.parentNode.insertBefore(box, input);
 
@@ -54,11 +56,11 @@
             tags.forEach(function (t, i) {
                 var chip = document.createElement('span');
                 chip.className = 'chip' + (t.charAt(0) === '.' ? ' hid' : '');
-                if (t.charAt(0) === '.') { chip.title = 'Tag réservé, invisible pour les visiteurs'; }
+                if (t.charAt(0) === '.') { chip.title = L_reserved; }
                 chip.appendChild(document.createTextNode(t));
                 var x = document.createElement('button');
                 x.type = 'button';
-                x.setAttribute('aria-label', 'Retirer ' + t);
+                x.setAttribute('aria-label', L_remove.replace('{tag}', t));
                 x.appendChild(document.createTextNode('×'));
                 x.addEventListener('click', function () { tags.splice(i, 1); sync(); render(); inner.focus(); });
                 chip.appendChild(x);

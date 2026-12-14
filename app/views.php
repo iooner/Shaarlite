@@ -21,33 +21,35 @@ function layout(string $title, string $body, array $o = []): string
             $head .= '<link rel="' . $rel . '" href="' . e($o[$rel]) . '">';
         }
     }
-    $nav = '<a href="' . e(url('/tags/cloud')) . '">Tags</a><a href="' . e(url('/feed/atom')) . '">RSS</a>';
+    $nav = '<a href="' . e(url('/tags/cloud')) . '">' . t('nav.tags') . '</a><a href="' . e(url('/feed/atom')) . '">' . t('nav.rss') . '</a>';
     if ($admin) {
         $n = (int) q('SELECT COUNT(*) FROM links WHERE flagged=1')->fetchColumn();
-        $nav .= '<a href="' . e(url('/admin/shaare')) . '">Ajouter</a>'
-            . '<a href="' . e(url('/admin/tools')) . '">Admin' . ($n ? ' <b class="count" title="Liens à vérifier">' . $n . '</b>' : '') . '</a>'
-            . '<form method="post" action="' . e(url('/admin/logout')) . '">' . csrf_field() . '<button class="linklike">Déconnexion</button></form>';
+        $nav .= '<a href="' . e(url('/admin/shaare')) . '">' . t('nav.add') . '</a>'
+            . '<a href="' . e(url('/admin/tools')) . '">' . t('nav.admin') . ($n ? ' <b class="count" title="' . t('nav.flagged_title') . '">' . $n . '</b>' : '') . '</a>'
+            . '<form method="post" action="' . e(url('/admin/logout')) . '">' . csrf_field() . '<button class="linklike">' . t('nav.logout') . '</button></form>';
     } else {
-        $nav .= '<a href="' . e(url('/login')) . '" rel="nofollow">Connexion</a>';
+        $nav .= '<a href="' . e(url('/login')) . '" rel="nofollow">' . t('nav.login') . '</a>';
     }
     $banner = '';
     if ($admin && function_exists('update_available') && ($up = update_available()) !== null) {
-        $banner = '<p class="banner">Shaarlite ' . e($up['version']) . ' est disponible, vous utilisez la ' . e(APP_VERSION) . '. '
-            . '<a href="' . e($up['url']) . '" target="_blank" rel="noopener noreferrer">Voir les nouveautés et télécharger</a></p>';
+        $banner = '<p class="banner">' . t('update.banner', ['version' => e($up['version']), 'current' => e(APP_VERSION)]) . ' '
+            . '<a href="' . e($up['url']) . '" target="_blank" rel="noopener noreferrer">' . t('update.banner_link') . '</a></p>';
     }
     $search = '<form class="search" method="get" action="' . e(url('/')) . '" role="search">'
-        . '<input type="search" name="searchterm" value="' . e($o['term'] ?? '') . '" placeholder="Rechercher…" aria-label="Rechercher">'
-        . '<button>OK</button></form>';
+        . '<input type="search" name="searchterm" value="' . e($o['term'] ?? '') . '" placeholder="' . t('search.placeholder') . '" aria-label="' . t('search.label') . '">'
+        . '<button>' . t('search.submit') . '</button></form>';
     // page épurée (ajout d'un lien, fenêtre du bookmarklet) : ni en-tête ni pied de page
     $min = !empty($o['minimal']);
-    $theme = '<span class="theme" role="group" aria-label="Thème" hidden><button type="button" value="light" aria-label="Thème clair" title="Clair"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5a1 1 0 0 1 1 1v1.5a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1zm0 16.5a1 1 0 0 1 1 1V21a1 1 0 1 1-2 0v-1.5a1 1 0 0 1 1-1zM21 11a1 1 0 1 1 0 2h-1.5a1 1 0 1 1 0-2H21zM4.5 11a1 1 0 1 1 0 2H3a1 1 0 1 1 0-2h1.5zm13.9-5.9a1 1 0 0 1 0 1.4l-1 1a1 1 0 1 1-1.4-1.4l1-1a1 1 0 0 1 1.4 0zM7 16.9a1 1 0 0 1 0 1.5l-1 1a1 1 0 0 1-1.5-1.5l1-1a1 1 0 0 1 1.5 0zm11.4.1a1 1 0 0 1 0 1.4l-1 1a1 1 0 0 1-1.4-1.5l1-1a1 1 0 0 1 1.4 0zM7 5.1a1 1 0 0 1 0 1.5L6 7.6A1 1 0 0 1 4.6 6.2l1-1a1 1 0 0 1 1.4 0z"/></svg></button><button type="button" value="dark" aria-label="Thème sombre" title="Sombre"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.03-.92-.1-1.36a5.5 5.5 0 0 1-7.54-7.54A9.1 9.1 0 0 0 12 3z"/></svg></button><button type="button" value="auto" aria-label="Thème système" title="Système"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5v2h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-2H6a2 2 0 0 1-2-2V5zm2 0v9h12V5H6z"/></svg></button></span>';
+    $theme = '<span class="theme" role="group" aria-label="' . t('theme.label') . '" hidden><button type="button" value="light" aria-label="' . t('theme.light') . '" title="' . t('theme.light_short') . '"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5a1 1 0 0 1 1 1v1.5a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1zm0 16.5a1 1 0 0 1 1 1V21a1 1 0 1 1-2 0v-1.5a1 1 0 0 1 1-1zM21 11a1 1 0 1 1 0 2h-1.5a1 1 0 1 1 0-2H21zM4.5 11a1 1 0 1 1 0 2H3a1 1 0 1 1 0-2h1.5zm13.9-5.9a1 1 0 0 1 0 1.4l-1 1a1 1 0 1 1-1.4-1.4l1-1a1 1 0 0 1 1.4 0zM7 16.9a1 1 0 0 1 0 1.5l-1 1a1 1 0 0 1-1.5-1.5l1-1a1 1 0 0 1 1.5 0zm11.4.1a1 1 0 0 1 0 1.4l-1 1a1 1 0 0 1-1.4-1.5l1-1a1 1 0 0 1 1.4 0zM7 5.1a1 1 0 0 1 0 1.5L6 7.6A1 1 0 0 1 4.6 6.2l1-1a1 1 0 0 1 1.4 0z"/></svg></button><button type="button" value="dark" aria-label="' . t('theme.dark') . '" title="' . t('theme.dark_short') . '"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.03-.92-.1-1.36a5.5 5.5 0 0 1-7.54-7.54A9.1 9.1 0 0 0 12 3z"/></svg></button><button type="button" value="auto" aria-label="' . t('theme.auto') . '" title="' . t('theme.auto_short') . '"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5v2h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-2H6a2 2 0 0 1-2-2V5zm2 0v9h12V5H6z"/></svg></button></span>';
     $header = $min ? '' : '<header class="top"><a class="brand" href="' . e(url('/')) . '">' . e($site) . '</a>' . $search . '<nav>' . $nav . '</nav>' . $theme . '</header>';
     $footer = $min ? '' : '<footer class="foot">' . e($site) . ' · <a href="' . e(url('/feed/atom')) . '">Atom</a> · <a href="' . e(url('/feed/rss')) . '">RSS</a>'
             . '<br>Crafted with ❤️ in 🇧🇪 by <a href="https://iooner.io/" rel="noopener">iooner</a> - '
             . '<a href="https://github.com/iooner/Shaarlite" rel="noopener">GitHub</a>'
-            . '<br>Librement inspiré de <a href="https://github.com/shaarli/Shaarli" rel="noopener">Shaarli</a>, créé par '
-            . '<a href="https://sebsauvage.net/" rel="noopener">Sébastien Sauvage</a> et '
-            . '<a href="https://github.com/shaarli/Shaarli/graphs/contributors" rel="noopener">ses contributeurs</a>.'
+            . '<br>' . t('footer.inspired', [
+                'shaarli' => '<a href="https://github.com/shaarli/Shaarli" rel="noopener">Shaarli</a>',
+                'sauvage' => '<a href="https://sebsauvage.net/" rel="noopener">Sébastien Sauvage</a>',
+                'contributors' => '<a href="https://github.com/shaarli/Shaarli/graphs/contributors" rel="noopener">' . t('footer.contributors') . '</a>',
+            ])
             . '</footer>';
     return '<!doctype html><html lang="' . e((string) cfg('lang', 'fr')) . '"' . (!empty($o['close']) ? ' data-close' : '') . '><head><meta charset="utf-8">'
         . '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -90,10 +92,15 @@ function archive_url(array $l): string
     return 'https://web.archive.org/web/' . date('YmdHis', (int) $l['created']) . '/' . $l['url'];
 }
 
-const STATE_LABELS = [
-    'ok' => 'OK', 'dead' => 'introuvable', 'dns' => 'domaine introuvable', 'error' => 'erreur',
-    'soft' => 'redirigé vers l’accueil', 'blocked' => 'robot bloqué', 'skipped' => 'non vérifié',
-];
+function state_label(?string $s): string
+{
+    return match ($s) {
+        'ok' => t('check.state.ok'), 'dead' => t('check.state.dead'),
+        'dns' => t('check.state.dns'), 'error' => t('check.state.error'),
+        'soft' => t('check.state.soft'), 'blocked' => t('check.state.blocked'),
+        'skipped' => t('check.state.skipped'), default => (string) $s,
+    };
+}
 
 /** Tag marqueur : un lien qui le porte a eu sa description ou ses tags complétés par une IA. Affiché comme un pictogramme. */
 const AI_TAG = '.ia-review';
@@ -110,7 +117,7 @@ function render_link(array $l, bool $admin, string $back = '/'): string
         }
         if (is_hidden_tag($t)) {
             if ($admin) { // tag réservé : affiché seulement une fois connecté, dans un style discret
-                $tags .= '<a class="tag hid" href="' . e(url('/', ['searchtags' => $t])) . '" title="Tag réservé, invisible pour les visiteurs">' . e($t) . '</a>';
+                $tags .= '<a class="tag hid" href="' . e(url('/', ['searchtags' => $t])) . '" title="' . t('tag.reserved_title') . '">' . e($t) . '</a>';
             }
             continue;
         }
@@ -119,10 +126,10 @@ function render_link(array $l, bool $admin, string $back = '/'): string
     $newtab = cfg('links_new_tab') ? ' target="_blank" rel="noopener noreferrer"' : ' rel="noopener"';
     $hits = $isHttp && cfg('count_hits', 1) && ($admin || cfg('public_hits', 0)) ? (int) ($l['hits'] ?? 0) : 0;
     $h = '<article class="link' . ($l['private'] ? ' private' : '') . ($admin && $l['flagged'] ? ' flagged' : '') . ($ai && $admin ? ' ai' : '') . ($hits ? ' hit' : '') . '">'
-        . ($hits ? '<span class="hits" title="' . $hits . ' clic' . ($hits > 1 ? 's' : '') . ' sur ce lien">'
+        . ($hits ? '<span class="hits" title="' . t($hits > 1 ? 'link.hits_other' : 'link.hits_one', ['n' => $hits]) . '">'
             . '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2.5a6 6 0 0 1 6 6v7a6 6 0 0 1-12 0v-7a6 6 0 0 1 6-6zm0 4v4"/></svg>'
             . $hits . '</span>' : '')
-        . ($ai && $admin ? '<a class="aimark" href="' . e(url('/', ['searchtags' => AI_TAG])) . '" title="Description ou tags complétés par une IA" aria-label="Complété par une IA">'
+        . ($ai && $admin ? '<a class="aimark" href="' . e(url('/', ['searchtags' => AI_TAG])) . '" title="' . t('link.ai_title') . '" aria-label="' . t('link.ai_label') . '">'
             . '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 1.5a1.6 1.6 0 0 1 .9 2.9V6H17a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h4.1V4.4A1.6 1.6 0 0 1 12 1.5zM7 8a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H7zm2.2 2.6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm5.6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM9 15.2h6v1.3H9v-1.3zM1.5 11.5h1.6v4H1.5v-4zm19.4 0h1.6v4h-1.6v-4z"/></svg></a>' : '')
         . '<h2><a href="' . e(link_href($l)) . '"' . ($isHttp ? $newtab . (cfg('count_hits', 1) ? ' data-hit="' . e($l['shorturl']) . '"' : '') : ' rel="noopener"') . '>' . e($l['title']) . '</a></h2>';
     if ($isHttp) {
@@ -131,41 +138,41 @@ function render_link(array $l, bool $admin, string $back = '/'): string
     if ($l['description'] !== '') {
         $h .= '<div class="desc">' . rich_text($l['description']) . '</div>';
     }
-    $h .= '<footer><a class="perma" href="' . e(url('/shaare/' . $l['shorturl'])) . '" title="Permalien">'
+    $h .= '<footer><a class="perma" href="' . e(url('/shaare/' . $l['shorturl'])) . '" title="' . t('link.perma_title') . '">'
         . '<time datetime="' . e(date('c', (int) $l['created'])) . '">' . e(fmt_date((int) $l['created'])) . '</time></a>';
     if ($l['private']) {
-        $h .= '<span class="badge">privé</span>';
+        $h .= '<span class="badge">' . t('link.private_badge') . '</span>';
     }
     if ($isHttp) {
-        $h .= '<a href="' . e(archive_url($l)) . '"' . (cfg('links_new_tab') ? ' target="_blank" rel="noopener noreferrer nofollow"' : ' rel="noopener nofollow"') . '>archive</a>';
+        $h .= '<a href="' . e(archive_url($l)) . '"' . (cfg('links_new_tab') ? ' target="_blank" rel="noopener noreferrer nofollow"' : ' rel="noopener nofollow"') . '>' . t('link.archive') . '</a>';
     }
     if ($admin) {
-        $h .= '<a href="' . e(url('/admin/shaare/' . $l['id'])) . '">éditer</a>'
+        $h .= '<a href="' . e(url('/admin/shaare/' . $l['id'])) . '">' . t('link.edit') . '</a>'
             // suppression en deux clics, sans JavaScript : le premier ouvre, le second confirme
-            . '<details class="del"><summary>supprimer</summary><form method="post" action="' . e(url('/admin/shaare/delete')) . '">' . csrf_field()
+            . '<details class="del"><summary>' . t('link.delete') . '</summary><form method="post" action="' . e(url('/admin/shaare/delete')) . '">' . csrf_field()
             . '<input type="hidden" name="id" value="' . (int) $l['id'] . '"><input type="hidden" name="confirm" value="1">'
             . '<input type="hidden" name="back" value="' . e(str_starts_with($back, '/shaare/') ? '/' : $back) . '">'
-            . '<button class="linklike" title="Supprimer définitivement ce lien">Confirmer ?</button></form></details>';
+            . '<button class="linklike" title="' . t('link.delete_title') . '">' . t('link.delete_confirm') . '</button></form></details>';
     }
     $h .= '<span class="tags">' . $tags . '</span></footer>';
 
     if ($admin && ($l['flagged'] || $l['check_ignore'] || !in_array($l['check_state'], [null, 'ok'], true))) {
-        $st = STATE_LABELS[$l['check_state']] ?? (string) $l['check_state'];
+        $st = state_label($l['check_state']);
         $h .= '<div class="check"><span class="badge ' . ($l['flagged'] ? 'warn' : '') . '">'
-            . ($l['flagged'] ? 'à vérifier' : ($l['check_ignore'] ? 'exclu du contrôle' : 'contrôle')) . '</span> ' . e($st)
+            . ($l['flagged'] ? t('check.flagged') : ($l['check_ignore'] ? t('check.ignored') : t('check.state_prefix'))) . '</span> ' . e($st)
             . ($l['http_status'] ? ' · HTTP ' . (int) $l['http_status'] : '')
             . ($l['check_info'] ? ' · ' . e($l['check_info']) : '')
-            . ' · ' . (int) $l['fail_count'] . ' échec(s)'
-            . ($l['last_checked'] ? ' · vu le ' . e(fmt_date((int) $l['last_checked'])) : '');
+            . ' · ' . t('check.failures', ['n' => (int) $l['fail_count']])
+            . ($l['last_checked'] ? ' · ' . t('check.seen', ['date' => e(fmt_date((int) $l['last_checked']))]) : '');
         if ($l['final_url'] && $l['final_url'] !== $l['url']) {
             $h .= '<br>→ ' . e(short_url_label($l['final_url']));
         }
         $h .= '<form method="post" action="' . e(url('/admin/check')) . '">' . csrf_field()
             . '<input type="hidden" name="id" value="' . (int) $l['id'] . '">'
             . '<input type="hidden" name="back" value="' . e($back) . '">'
-            . '<button name="do" value="recheck">Revérifier</button>'
-            . '<button name="do" value="ignore" title="Le lien est bon : ne plus le contrôler">Marquer OK</button>'
-            . '<button name="do" value="archive" title="Remplacer l’URL par la copie archive.org">Utiliser l’archive</button>'
+            . '<button name="do" value="recheck">' . t('check.recheck') . '</button>'
+            . '<button name="do" value="ignore" title="' . t('check.mark_ok_title') . '">' . t('check.mark_ok') . '</button>'
+            . '<button name="do" value="archive" title="' . t('check.use_archive_title') . '">' . t('check.use_archive') . '</button>'
             . '</form></div>';
     }
     return $h . '</article>';
@@ -177,9 +184,9 @@ function pager(int $page, int $pages, array $params): string
         return '';
     }
     $h = '<nav class="pager">';
-    $h .= $page > 1 ? '<a rel="prev" href="' . e(url('/', $params + ['page' => $page - 1 > 1 ? $page - 1 : null])) . '">← Plus récents</a>' : '<span></span>';
-    $h .= '<span>Page ' . $page . ' / ' . $pages . '</span>';
-    $h .= $page < $pages ? '<a rel="next" href="' . e(url('/', $params + ['page' => $page + 1])) . '">Plus anciens →</a>' : '<span></span>';
+    $h .= $page > 1 ? '<a rel="prev" href="' . e(url('/', $params + ['page' => $page - 1 > 1 ? $page - 1 : null])) . '">' . t('pager.newer') . '</a>' : '<span></span>';
+    $h .= '<span>' . t('pager.page', ['page' => $page, 'pages' => $pages]) . '</span>';
+    $h .= $page < $pages ? '<a rel="next" href="' . e(url('/', $params + ['page' => $page + 1])) . '">' . t('pager.older') . '</a>' : '<span></span>';
     return $h . '</nav>';
 }
 
@@ -198,40 +205,41 @@ function tag_datalist(): string
 
 function view_link_form(array $l, ?int $id, string $source, string $notice = ''): string
 {
-    $h = '<h1>' . ($id ? 'Modifier le lien' : 'Ajouter un lien') . '</h1>';
+    $h = '<h1>' . ($id ? t('form.edit_title') : t('form.add_title')) . '</h1>';
     if ($notice !== '') {
         $h .= '<p class="notice">' . e($notice) . '</p>';
     }
     $h .= '<form class="form" method="post" action="' . e(url('/admin/shaare')) . '">' . csrf_field()
         . '<input type="hidden" name="id" value="' . ($id ?? '') . '">'
         . '<input type="hidden" name="source" value="' . e($source) . '">'
-        . '<label>URL <small>(vide = note)</small><input type="text" name="url" value="' . e($l['url']) . '" inputmode="url" autocomplete="off"></label>'
-        . '<label>Titre<input type="text" name="title" value="' . e($l['title']) . '" maxlength="500"' . ($id ? '' : ' autofocus') . '></label>'
-        . '<label>Description<textarea name="description" rows="7">' . e($l['description']) . '</textarea></label>'
-        . '<p class="suggest"><button name="suggest" value="1" formnovalidate title="Lit la page et reprend la description qu’elle fournit">Proposer une description</button>'
-        . ' <small>reprend le résumé fourni par la page ; rien n’est enregistré tant que vous n’avez pas validé</small></p>'
-        . '<label>Tags <small>(séparés par des espaces ; un tag commençant par un point, <code>.perso</code>, reste visible de vous seul)</small>'
-        . '<input type="text" name="tags" value="' . e($l['tags']) . '" autocapitalize="off" autocomplete="off" list="taglist" data-tags>' . tag_datalist() . '</label>'
-        . '<label class="inline"><input type="checkbox" name="private" value="1"' . ($l['private'] ? ' checked' : '') . '> Privé</label>'
-        . '<p><button class="primary">Enregistrer</button> <a href="' . e(url('/')) . '">Annuler</a></p></form>';
+        . '<label>' . t('form.url_label') . ' <small>' . t('form.url_hint') . '</small><input type="text" name="url" value="' . e($l['url']) . '" inputmode="url" autocomplete="off"></label>'
+        . '<label>' . t('form.title_label') . '<input type="text" name="title" value="' . e($l['title']) . '" maxlength="500"' . ($id ? '' : ' autofocus') . '></label>'
+        . '<label>' . t('form.desc_label') . '<textarea name="description" rows="7">' . e($l['description']) . '</textarea></label>'
+        . '<p class="suggest"><button name="suggest" value="1" formnovalidate title="' . t('form.suggest_title') . '">' . t('form.suggest_btn') . '</button>'
+        . ' <small>' . t('form.suggest_hint') . '</small></p>'
+        . '<label>' . t('form.tags_label') . ' <small>' . t('form.tags_hint') . '</small>'
+        . '<input type="text" name="tags" value="' . e($l['tags']) . '" autocapitalize="off" autocomplete="off" list="taglist" data-tags'
+        . ' aria-label="' . e(t('form.tags_label')) . '" data-l-reserved="' . e(t('tag.reserved_title')) . '" data-l-remove="' . e(t('tag.remove_aria')) . '">' . tag_datalist() . '</label>'
+        . '<label class="inline"><input type="checkbox" name="private" value="1"' . ($l['private'] ? ' checked' : '') . '> ' . t('form.private') . '</label>'
+        . '<p><button class="primary">' . t('form.save') . '</button> <a href="' . e(url('/')) . '">' . t('form.cancel') . '</a></p></form>';
     if ($id) {
         $h .= '<form class="form danger" method="post" action="' . e(url('/admin/shaare/delete')) . '">' . csrf_field()
             . '<input type="hidden" name="id" value="' . $id . '">'
-            . '<label class="inline"><input type="checkbox" name="confirm" value="1" required> Je confirme la suppression définitive</label>'
-            . '<p><button>Supprimer</button></p></form>';
+            . '<label class="inline"><input type="checkbox" name="confirm" value="1" required> ' . t('form.confirm_delete') . '</label>'
+            . '<p><button>' . t('form.delete') . '</button></p></form>';
     }
     return $h;
 }
 
 function view_login(string $r, string $error = ''): string
 {
-    return '<h1>Connexion</h1>' . ($error !== '' ? '<p class="notice warn">' . e($error) . '</p>' : '')
+    return '<h1>' . t('login.title') . '</h1>' . ($error !== '' ? '<p class="notice warn">' . e($error) . '</p>' : '')
         . '<form class="form narrow" method="post" action="' . e(url('/login')) . '">' . csrf_field()
         . '<input type="hidden" name="r" value="' . e($r) . '">'
-        . '<label>Identifiant<input type="text" name="login" autocomplete="username" required autofocus></label>'
-        . '<label>Mot de passe<input type="password" name="password" autocomplete="current-password" required></label>'
-        . '<label class="inline"><input type="checkbox" name="remember" value="1"> Rester connecté 30 jours</label>'
-        . '<p><button class="primary">Se connecter</button></p></form>';
+        . '<label>' . t('login.user') . '<input type="text" name="login" autocomplete="username" required autofocus></label>'
+        . '<label>' . t('login.password') . '<input type="password" name="password" autocomplete="current-password" required></label>'
+        . '<label class="inline"><input type="checkbox" name="remember" value="1"> ' . t('login.remember') . '</label>'
+        . '<p><button class="primary">' . t('login.submit') . '</button></p></form>';
 }
 
 function netscape_export(array $rows): string
@@ -270,7 +278,7 @@ function feed(string $type, array $rows, string $self, bool $permalinks = false)
             $o .= '<entry><title>' . x($l['title']) . '</title><link href="' . x($target($l)) . '"/><id>' . x($perma) . '</id>'
                 . '<published>' . date(DATE_ATOM, (int) $l['created']) . '</published>'
                 . '<updated>' . date(DATE_ATOM, (int) ($l['updated'] ?: $l['created'])) . '</updated>'
-                . '<content type="html">' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">Permalien</a></p>') . '</content>';
+                . '<content type="html">' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">' . t('feed.permalink') . '</a></p>') . '</content>';
             foreach (array_filter(explode(' ', $l['tags']), fn($t) => $t !== '' && !is_hidden_tag($t)) as $t) {
                 $o .= '<category term="' . x($t) . '"/>';
             }
@@ -285,7 +293,7 @@ function feed(string $type, array $rows, string $self, bool $permalinks = false)
         $perma = abs_url('/shaare/' . $l['shorturl']);
         $o .= '<item><title>' . x($l['title']) . '</title><link>' . x($target($l)) . '</link><guid isPermaLink="true">' . x($perma) . '</guid>'
             . '<pubDate>' . date(DATE_RSS, (int) $l['created']) . '</pubDate>'
-            . '<description>' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">Permalien</a></p>') . '</description>';
+            . '<description>' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">' . t('feed.permalink') . '</a></p>') . '</description>';
         foreach (array_filter(explode(' ', $l['tags']), fn($t) => $t !== '' && !is_hidden_tag($t)) as $t) {
             $o .= '<category>' . x($t) . '</category>';
         }

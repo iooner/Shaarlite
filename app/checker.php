@@ -253,11 +253,11 @@ function fetch_page_meta(string $url): array
     }
     for ($hop = 0; $hop < 5; $hop++) {
         if (!valid_http_url($url)) {
-            return ['error' => 'la page redirige vers une adresse invalide.'];
+            return ['error' => t('check.err_redirect')];
         }
         [$ip, $why] = resolve_public((string) parse_url($url, PHP_URL_HOST), false);
         if ($ip === null) {
-            return ['error' => $why === 'dns' ? 'domaine introuvable.' : 'adresse interne, non consultée.'];
+            return ['error' => $why === 'dns' ? t('check.err_dns') : t('check.err_internal')];
         }
         $body = '';
         $ch = make_handle(['cur' => $url], $ip, 8);
@@ -275,10 +275,10 @@ function fetch_page_meta(string $url): array
             continue;
         }
         if ($code === 0) {
-            return ['error' => 'le site n’a pas répondu.'];
+            return ['error' => t('check.err_no_response')];
         }
         if ($code >= 400) {
-            return ['error' => 'le site a répondu ' . $code . ($code === 403 || $code === 429 ? ' (il bloque sans doute les robots).' : '.')];
+            return ['error' => t('check.err_responded', ['code' => $code]) . ($code === 403 || $code === 429 ? t('check.err_blocked_suffix') : '.')];
         }
         if ($ctype !== '' && !preg_match('~html|xml~i', $ctype)) {
             return ['error' => 'ce n’est pas une page web (' . strtok($ctype, ';') . ').'];

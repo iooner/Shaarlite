@@ -35,7 +35,7 @@ if (!is_installed()) {
 cfg('title');
 security_headers();
 if (!in_array($method, ['GET', 'POST'], true)) {
-    fail(405, 'Méthode non autorisée.');
+    fail(405, t('err.method'));
 }
 $path = req_path();
 
@@ -56,7 +56,7 @@ try {
     }
 } catch (Throwable $ex) {
     error_log('shaarlite: ' . $ex->getMessage() . ' @ ' . $ex->getFile() . ':' . $ex->getLine());
-    fail(500, 'Erreur interne.');
+    fail(500, t('err.internal'));
 }
 
 function route(string $m, string $path): void
@@ -71,7 +71,7 @@ function route(string $m, string $path): void
     if ($get && preg_match('~^/shaare/([A-Za-z0-9_-]{4,40})$~', $path, $mm)) {
         $l = get_link_by_hash($mm[1]);
         if (!$l || ($l['private'] && !is_admin())) {
-            fail(404, 'Lien introuvable.');
+            fail(404, t('err.not_found_link'));
         }
         public_cache();
         $desc = trim(mb_substr(preg_replace('/\s+/u', ' ', $l['description']) ?? '', 0, 200));
@@ -100,7 +100,7 @@ function route(string $m, string $path): void
         $rows = q('SELECT MIN(t.tag) tag, COUNT(*) n FROM tags t JOIN links l ON l.id=t.link_id '
             . ($admin ? '' : 'WHERE l.private=0 ') . 'GROUP BY t.tag COLLATE NOCASE ORDER BY t.tag COLLATE NOCASE')->fetchAll();
         $max = $rows ? max(array_column($rows, 'n')) : 1;
-        $h = '<h1>Tags <small>(' . count($rows) . ')</small></h1><p class="cloud">';
+        $h = '<h1>' . t('nav.tags') . ' <small>(' . count($rows) . ')</small></h1><p class="cloud">';
         foreach ($rows as $r) {
             $s = 1 + (int) floor(4 * log((int) $r['n']) / max(1, log($max)));
             if (!$admin && is_hidden_tag($r['tag'])) {
@@ -108,7 +108,7 @@ function route(string $m, string $path): void
             }
             $h .= '<a class="s' . $s . '" href="' . e(url('/', ['searchtags' => $r['tag']])) . '">' . e($r['tag']) . '<sup>' . (int) $r['n'] . '</sup></a> ';
         }
-        echo layout('Tags', $h . '</p>', ['canonical' => abs_url('/tags/cloud')]);
+        echo layout(t('nav.tags'), $h . '</p>', ['canonical' => abs_url('/tags/cloud')]);
         return;
     }
     if ($get && preg_match('~^/add-tag/(.+)$~', $path, $mm)) {
@@ -128,7 +128,7 @@ function route(string $m, string $path): void
         $origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
         $own = (string) preg_replace('~^https?://~i', '', $origin);
         if ($origin !== '' && !hash_equals((string) ($_SERVER['HTTP_HOST'] ?? ''), $own)) {
-            fail(403, 'Origine refusée.');
+            fail(403, t('err.origin'));
         }
         if (cfg('count_hits', 1)) {
             count_hit($mm[1]);
@@ -138,7 +138,7 @@ function route(string $m, string $path): void
         return;
     }
     if ($get && $path === '/custom.css') { // couleurs d'accent choisies dans les réglages (pas de style en ligne : CSP)
-        $c = accent_colors() ?? fail(404, 'Page introuvable.');
+        $c = accent_colors() ?? fail(404, t('err.page'));
         header('Content-Type: text/css; charset=utf-8');
         header('Cache-Control: public, max-age=31536000, immutable'); // l'adresse change avec les couleurs
         $tag = fn(string $v) => '--acc:' . $v . ';--tag:color-mix(in srgb,' . $v . ' 12%,var(--card))';
@@ -181,19 +181,19 @@ function route(string $m, string $path): void
             redirect(local_target($r));
         }
         if ($get) {
-            echo layout('Connexion', view_login($r), ['noindex' => true]);
+            echo layout(t('login.title'), view_login($r), ['noindex' => true]);
             return;
         }
         if (login_blocked()) {
             http_response_code(429);
-            echo layout('Connexion', view_login($r, 'Trop de tentatives. Réessayez dans 15 minutes.'), ['noindex' => true]);
+            echo layout(t('login.title'), view_login($r, t('login.too_many')), ['noindex' => true]);
             return;
         }
         if (try_login(str_param($_POST, 'login', 200), str_param($_POST, 'password', 1000), !empty($_POST['remember']))) {
             redirect(local_target($r));
         }
         http_response_code(401);
-        echo layout('Connexion', view_login($r, 'Identifiant ou mot de passe incorrect.'), ['noindex' => true]);
+        echo layout(t('login.title'), view_login($r, t('login.bad')), ['noindex' => true]);
         return;
     }
 
@@ -208,21 +208,21 @@ function route(string $m, string $path): void
         $source = str_param($_GET, 'source', 20) === 'bookmarklet' ? 'bookmarklet' : '';
         $existing = $u !== '' ? (q('SELECT * FROM links WHERE url=? LIMIT 1', [$u])->fetch() ?: null) : null;
         if ($existing) {
-            echo layout('Modifier', view_link_form($existing, (int) $existing['id'], $source, 'Ce lien existe déjà (ajouté le ' . fmt_date((int) $existing['created']) . ').'), ['noindex' => true, 'minimal' => true]);
+            echo layout(t('pg.edit'), view_link_form($existing, (int) $existing['id'], $source, t('link.exists', ['date' => fmt_date((int) $existing['created'])])), ['noindex' => true, 'minimal' => true]);
             return;
         }
         $l = ['url' => $u, 'title' => str_param($_GET, 'title', 500), 'description' => str_param($_GET, 'description'),
             'tags' => implode(' ', normalize_tags(str_param($_GET, 'tags', 500))), 'private' => (int) cfg('default_private', 0)];
-        echo layout('Ajouter', view_link_form($l, null, $source), ['noindex' => true, 'minimal' => true]);
+        echo layout(t('nav.add'), view_link_form($l, null, $source), ['noindex' => true, 'minimal' => true]);
         return;
     }
     if ($get && preg_match('~^/admin/shaare/(\d+)$~', $path, $mm)) {
         require_admin();
-        $l = get_link((int) $mm[1]) ?? fail(404, 'Lien introuvable.');
+        $l = get_link((int) $mm[1]) ?? fail(404, t('err.not_found_link'));
         if (!valid_http_url($l['url'])) {
             $l['url'] = ''; // note
         }
-        echo layout('Modifier', view_link_form($l, (int) $l['id'], ''), ['noindex' => true]);
+        echo layout(t('pg.edit'), view_link_form($l, (int) $l['id'], ''), ['noindex' => true]);
         return;
     }
     if (!$get && $path === '/admin/shaare') {
@@ -232,38 +232,38 @@ function route(string $m, string $path): void
         $l = ['url' => $u, 'title' => trim(str_param($_POST, 'title', 500)), 'description' => trim(str_replace("\r\n", "\n", str_param($_POST, 'description', 20000))),
             'tags' => implode(' ', normalize_tags(str_param($_POST, 'tags', 1000))), 'private' => !empty($_POST['private']) ? 1 : 0];
         $source = str_param($_POST, 'source', 20) === 'bookmarklet' ? 'bookmarklet' : '';
-        $old = $id ? (get_link($id) ?? fail(404, 'Lien introuvable.')) : null;
+        $old = $id ? (get_link($id) ?? fail(404, t('err.not_found_link'))) : null;
         if (!empty($_POST['suggest'])) { // « Proposer une description » : on lit la page, on préremplit, on n'enregistre rien
             require_once __DIR__ . '/app/checker.php';
-            $m = valid_http_url($u) ? fetch_page_meta($u) : ['error' => 'Indiquez d’abord une adresse http:// ou https:// valide.'];
+            $m = valid_http_url($u) ? fetch_page_meta($u) : ['error' => t('suggest.need_url')];
             if (isset($m['error'])) {
-                $msg = 'Pas de proposition : ' . $m['error'];
+                $msg = t('suggest.none', ['error' => $m['error']]);
             } elseif ($m['desc'] === '') {
-                $msg = 'La page ne fournit pas de description.';
+                $msg = t('suggest.no_desc');
             } else {
                 $l['description'] = $m['desc'];
-                $msg = 'Description proposée d’après la page. Relisez-la, puis enregistrez.';
+                $msg = t('suggest.ok');
             }
             if ($l['title'] === '' && ($m['title'] ?? '') !== '') {
                 $l['title'] = $m['title'];
             }
-            echo layout($id ? 'Modifier' : 'Ajouter', view_link_form($l, $id, $source, $msg), ['noindex' => true, 'minimal' => $id === null]);
+            echo layout($id ? t('pg.edit') : t('nav.add'), view_link_form($l, $id, $source, $msg), ['noindex' => true, 'minimal' => $id === null]);
             return;
         }
         if ($u !== '' && !valid_http_url($u)) {
             http_response_code(422);
-            echo layout('Lien', view_link_form($l, $id, $source, 'URL invalide : seules les adresses http:// et https:// sont acceptées.'), ['noindex' => true, 'minimal' => $id === null]);
+            echo layout(t('pg.link'), view_link_form($l, $id, $source, t('link.bad_url')), ['noindex' => true, 'minimal' => $id === null]);
             return;
         }
         if ($u === '' && $old) {
             $u = '/shaare/' . $old['shorturl'];
         }
         if ($l['title'] === '') {
-            $l['title'] = $u !== '' && $u[0] !== '/' ? $u : 'Note';
+            $l['title'] = $u !== '' && $u[0] !== '/' ? $u : t('note.default_title');
         }
         $id = save_link($id, $u, $l['title'], $l['description'], explode(' ', $l['tags']) === [''] ? [] : explode(' ', $l['tags']), (bool) $l['private']);
         if ($source === 'bookmarklet') {
-            echo layout('Enregistré', '<p class="notice ok">Lien enregistré. Vous pouvez fermer cette fenêtre.</p>', ['noindex' => true, 'minimal' => true, 'close' => true]);
+            echo layout(t('pg.saved'), '<p class="notice ok">' . t('bookmarklet.saved') . '</p>', ['noindex' => true, 'minimal' => true, 'close' => true]);
             return;
         }
         redirect(url('/shaare/' . get_link($id)['shorturl']));
@@ -271,7 +271,7 @@ function route(string $m, string $path): void
     if (!$get && $path === '/admin/shaare/delete') {
         require_admin();
         if (empty($_POST['confirm']) || !ctype_digit((string) ($_POST['id'] ?? ''))) {
-            fail(400, 'Suppression non confirmée.');
+            fail(400, t('err.delete_unconfirmed'));
         }
         delete_link((int) $_POST['id']);
         redirect(local_target(str_param($_POST, 'back', 2500))); // retour à la liste d'où l'on vient
@@ -279,7 +279,7 @@ function route(string $m, string $path): void
     if (!$get && $path === '/admin/check') {
         require_admin();
         $l = ctype_digit((string) ($_POST['id'] ?? '')) ? get_link((int) $_POST['id']) : null;
-        $l ?? fail(404, 'Lien introuvable.');
+        $l ?? fail(404, t('err.not_found_link'));
         switch ($_POST['do'] ?? '') {
             case 'recheck':
                 reset_check((int) $l['id']);
@@ -297,7 +297,7 @@ function route(string $m, string $path): void
                 }
                 break;
             default:
-                fail(400, 'Action inconnue.');
+                fail(400, t('err.unknown_action'));
         }
         redirect(local_target(str_param($_POST, 'back', 2500)));
     }
@@ -328,7 +328,7 @@ function route(string $m, string $path): void
     }
     if (!$get && $path === '/admin/check/run') {
         require_admin();
-        function_exists('curl_multi_init') ? page_tools(run_check_now(40, 45)) : page_tools('Extension curl absente.', true);
+        function_exists('curl_multi_init') ? page_tools(run_check_now(40, 45)) : page_tools(t('err.no_curl'), true);
         return;
     }
     if (!$get && $path === '/admin/update/install') { // mise à jour en un clic : mot de passe redemandé
@@ -336,13 +336,13 @@ function route(string $m, string $path): void
         require_once __DIR__ . '/app/update.php';
         if (!password_verify(str_param($_POST, 'current', 1000), (string) cfg('password_hash'))) {
             usleep(random_int(200000, 400000));
-            page_tools('Mot de passe incorrect : la mise à jour n’a pas été lancée.', true);
+            page_tools(t('update.bad_password'), true);
             return;
         }
         try {
             $msg = update_install();
         } catch (RuntimeException $ex) {
-            page_tools('Mise à jour annulée : ' . $ex->getMessage(), true);
+            page_tools(t('update.cancelled', ['msg' => $ex->getMessage()]), true);
             return;
         }
         meta_set('flash', $msg); // affiché par la page suivante, servie par le nouveau code
@@ -351,7 +351,7 @@ function route(string $m, string $path): void
     if (!$get && $path === '/admin/update/check') {
         require_admin();
         $m = update_check_run();
-        page_tools($m, str_starts_with($m, 'Vérification impossible'));
+        page_tools($m, in_array($m, [t('update.check_no_curl'), t('update.check_no_response'), t('update.check_bad_response')], true));
         return;
     }
     if ($get && $path === '/admin/security') {
@@ -383,7 +383,7 @@ function route(string $m, string $path): void
         return;
     }
 
-    fail(404, 'Page introuvable.');
+    fail(404, t('err.page'));
 }
 
 function home(): void
@@ -433,7 +433,7 @@ function home(): void
     $flagged = $admin && !empty($_GET['flagged']);
     $vis = $admin && in_array(str_param($_GET, 'visibility', 10), ['private', 'public'], true) ? str_param($_GET, 'visibility', 10) : '';
     $notes = $admin && !empty($_GET['notes']);
-    $checks = ['failing' => 'en échec', 'blocked' => 'bloquent les robots', 'ok' => 'OK', 'ignored' => 'exclus du contrôle', 'unchecked' => 'jamais contrôlés'];
+    $checks = ['failing' => t('check.filter.failing'), 'blocked' => t('check.filter.blocked'), 'ok' => t('check.filter.ok'), 'ignored' => t('check.filter.ignored'), 'unchecked' => t('check.filter.unchecked')];
     $check = $admin && isset($checks[str_param($_GET, 'check', 12)]) ? str_param($_GET, 'check', 12) : '';
     $page = max(1, min(1000000, (int) str_param($_GET, 'page', 12))); // borné : pas de dépassement dans le calcul du décalage
     $per = max(1, (int) cfg('per_page', 20));
@@ -441,7 +441,7 @@ function home(): void
         'visibility' => $vis, 'notes' => $notes, 'check' => $check], $page, $per);
     $pages = max(1, (int) ceil($total / $per));
     if ($page > $pages) {
-        fail(404, 'Page introuvable.');
+        fail(404, t('err.page'));
     }
     $params = ['searchterm' => $term, 'searchtags' => implode(' ', $tags), 'flagged' => $flagged ? 1 : null,
         'visibility' => $vis ?: null, 'notes' => $notes ? 1 : null, 'check' => $check ?: null];
@@ -453,8 +453,8 @@ function home(): void
         $n = q("SELECT COALESCE(SUM(flagged),0) flagged, COALESCE(SUM(fail_count>0 AND flagged=0),0) failing,
                 COALESCE(SUM(check_state='blocked'),0) blocked, COALESCE(SUM(check_state='ok'),0) ok, COALESCE(SUM(check_ignore),0) ignored,
                 COALESCE(SUM(last_checked IS NULL AND check_ignore=0 AND url LIKE 'http%'),0) unchecked FROM links")->fetch();
-        $h .= admin_tabs('flagged') . '<nav class="filters" aria-label="État du contrôle">'
-            . '<a' . ($flagged ? ' class="on" aria-current="true"' : '') . ' href="' . e(url('/', ['flagged' => 1])) . '">À vérifier <small>' . (int) $n['flagged'] . '</small></a>';
+        $h .= admin_tabs('flagged') . '<nav class="filters" aria-label="' . t('filter.check_aria') . '">'
+            . '<a' . ($flagged ? ' class="on" aria-current="true"' : '') . ' href="' . e(url('/', ['flagged' => 1])) . '">' . t('home.to_verify') . ' <small>' . (int) $n['flagged'] . '</small></a>';
         foreach ($checks as $k => $label) {
             $h .= '<a' . ($check === $k ? ' class="on" aria-current="true"' : '') . ' href="' . e(url('/', ['check' => $k])) . '">' . ucfirst($label) . ' <small>' . (int) $n[$k] . '</small></a>';
         }
@@ -464,12 +464,12 @@ function home(): void
         $keep = ['searchterm' => $term, 'searchtags' => implode(' ', $tags)];
         $n = q("SELECT COALESCE(SUM(private),0) priv, COALESCE(SUM(url LIKE '/shaare/%'),0) notes, COUNT(*) total FROM links")->fetch();
         $opt = [
-            ['Tous', $keep, !$vis && !$notes && !$flagged, (int) $n['total']],
-            ['Privés', $keep + ['visibility' => 'private'], $vis === 'private' && !$notes, (int) $n['priv']],
-            ['Publics', $keep + ['visibility' => 'public'], $vis === 'public' && !$notes, (int) $n['total'] - (int) $n['priv']],
-            ['Notes', $keep + ['notes' => 1], $notes, (int) $n['notes']],
+            [t('filter.all'), $keep, !$vis && !$notes && !$flagged, (int) $n['total']],
+            [t('filter.private'), $keep + ['visibility' => 'private'], $vis === 'private' && !$notes, (int) $n['priv']],
+            [t('filter.public'), $keep + ['visibility' => 'public'], $vis === 'public' && !$notes, (int) $n['total'] - (int) $n['priv']],
+            [t('filter.notes'), $keep + ['notes' => 1], $notes, (int) $n['notes']],
         ];
-        $h .= '<nav class="filters" aria-label="Filtres">';
+        $h .= '<nav class="filters" aria-label="' . t('filter.aria') . '">';
         foreach ($opt as [$label, $p, $on, $count]) {
             $h .= '<a' . ($on ? ' class="on" aria-current="true"' : '') . ' href="' . e(url('/', $p)) . '">' . $label . ' <small>' . $count . '</small></a>';
         }
@@ -478,37 +478,37 @@ function home(): void
     if ($flagged || $term !== '' || $tags || $vis || $notes || $check) {
         $bits = [];
         if ($flagged) {
-            $bits[] = 'liens à vérifier';
+            $bits[] = t('home.bit_flagged');
         }
         if ($check) {
-            $bits[] = 'liens ' . ($check === 'blocked' ? 'qui ' : '') . $checks[$check];
+            $bits[] = t('home.bit_check', ['state' => $checks[$check]]);
         }
         if ($vis) {
-            $bits[] = $vis === 'private' ? 'liens privés' : 'liens publics';
+            $bits[] = $vis === 'private' ? t('home.bit_private') : t('home.bit_public');
         }
         if ($notes) {
-            $bits[] = 'notes';
+            $bits[] = t('home.bit_notes');
         }
         if ($term !== '') {
-            $bits[] = '« ' . e($term) . ' »';
+            $bits[] = t('home.bit_term', ['term' => e($term)]);
         }
         foreach ($tags as $t) {
             $bits[] = '<span class="tag">' . e($t) . '</span>';
         }
-        $h .= '<p class="filter">' . $total . ' résultat' . ($total > 1 ? 's' : '') . ' pour ' . implode(' + ', $bits)
-            . ' · <a href="' . e(url('/')) . '">tout afficher</a></p>';
-        $title = $flagged ? 'À vérifier' : trim(($notes ? 'Notes ' : '') . ($vis === 'private' ? 'Privés ' : ($vis === 'public' ? 'Publics ' : '')) . $term . ' ' . implode(' ', $tags));
+        $h .= '<p class="filter">' . t($total > 1 ? 'home.results_other' : 'home.results_one', ['n' => $total]) . ' ' . implode(' + ', $bits)
+            . ' · <a href="' . e(url('/')) . '">' . t('home.show_all') . '</a></p>';
+        $title = $flagged ? t('home.to_verify') : trim(($notes ? t('filter.notes') . ' ' : '') . ($vis === 'private' ? t('filter.private') . ' ' : ($vis === 'public' ? t('filter.public') . ' ' : '')) . $term . ' ' . implode(' ', $tags));
     }
     if (!$rows) {
-        $h .= '<p class="notice">Aucun lien.</p>';
+        $h .= '<p class="notice">' . t('home.empty') . '</p>';
     }
     foreach ($rows as $l) {
         $h .= render_link($l, $admin, $back);
     }
     $h .= pager($page, $pages, $params);
     if ($page > 1) {
-        $title = trim($title . ' – page ' . $page, ' –');
-        $title = $title === 'page ' . $page ? 'Page ' . $page : $title;
+        $title = trim($title . ' – ' . t('home.page_n', ['n' => $page]), ' –');
+        $title = $title === t('home.page_n', ['n' => $page]) ? t('pager.page_short', ['n' => $page]) : $title;
     }
     echo layout($title, $h, [
         'term' => $term,

@@ -9,17 +9,17 @@ function install_requirements(): array
 {
     $err = [];
     if (PHP_VERSION_ID < 80100) {
-        $err[] = 'PHP 8.1 ou plus récent est requis (version actuelle : ' . PHP_VERSION . ').';
+        $err[] = t('install.php_version', ['ver' => PHP_VERSION]);
     }
     if (!extension_loaded('pdo_sqlite')) {
-        $err[] = 'L’extension PHP « pdo_sqlite » est requise.';
+        $err[] = t('install.pdo_sqlite');
     }
     $dir = data_dir();
     if (!is_dir($dir)) {
         @mkdir($dir, 0700, true);
     }
     if (!is_dir($dir) || !is_writable($dir)) {
-        $err[] = 'Le dossier « ' . basename($dir) . ' » doit être accessible en écriture par le serveur web.';
+        $err[] = t('install.data_writable', ['dir' => basename($dir)]);
     }
     return $err;
 }
@@ -27,7 +27,7 @@ function install_requirements(): array
 /** Page autonome, sans menu : utilisée tant que le site n'est pas installé. */
 function bare_page(string $title, string $body): string
 {
-    return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+    return '<!doctype html><html lang="' . e(lang_code()) . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
         . '<meta name="robots" content="noindex"><title>' . e($title) . '</title>'
         . '<link rel="stylesheet" href="' . e(asset_url('/style.css')) . '">'
         . '<link rel="icon" type="image/svg+xml" href="' . e(asset_url('/logo.svg')) . '">'
@@ -63,26 +63,28 @@ function page_install(bool $post): void
         'timezone' => str_param($_POST, 'timezone', 60) ?: (date_default_timezone_get() ?: 'UTC'),
         'username' => trim(str_param($_POST, 'username', 60)),
     ];
+    $langs = lang_available();
+    $curLang = isset($langs[(string) ($_POST['lang'] ?? '')]) ? (string) $_POST['lang'] : lang_code();
     $errors = [];
     if ($post && !$req) {
         $p1 = str_param($_POST, 'password', 1000);
         if ($v['title'] === '') {
-            $errors[] = 'Donnez un titre à votre site.';
+            $errors[] = t('install.need_title');
         }
         if ($v['username'] === '') {
-            $errors[] = 'Choisissez un identifiant.';
+            $errors[] = t('install.need_user');
         }
         if (strlen($p1) < 12) {
-            $errors[] = 'Le mot de passe doit faire au moins 12 caractères.';
+            $errors[] = t('install.pw_short');
         }
         if ($p1 !== str_param($_POST, 'password2', 1000)) {
-            $errors[] = 'Les deux mots de passe ne sont pas identiques.';
+            $errors[] = t('install.pw_mismatch');
         }
         if (!valid_base_url($v['base_url'])) {
-            $errors[] = 'Adresse du site invalide.';
+            $errors[] = t('err.bad_base_url');
         }
         if (!in_array($v['timezone'], timezone_identifiers_list(), true)) {
-            $errors[] = 'Fuseau horaire inconnu.';
+            $errors[] = t('err.bad_timezone');
         }
         if (!$errors) {
             $c = $v;
@@ -92,11 +94,11 @@ function page_install(bool $post): void
             $c += [
                 'password_hash' => password_hash($p1, defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT),
                 'db' => 'links-' . bin2hex(random_bytes(12)) . '.db', // nom imprévisible : non téléchargeable même sans .htaccess
-                'per_page' => 20, 'default_private' => 0, 'links_new_tab' => 0, 'lang' => 'fr', 'auto_check' => 0,
+                'per_page' => 20, 'default_private' => 0, 'links_new_tab' => 0, 'lang' => $curLang, 'auto_check' => 0,
                 'update_check' => empty($_POST['update_check']) ? 0 : 1,
             ];
             if (!config_write($c, true)) {
-                $errors[] = is_installed() ? 'Le site vient d’être installé par quelqu’un d’autre.' : 'Écriture de la configuration impossible.';
+                $errors[] = is_installed() ? t('install.taken') : t('err.config_write');
             } else {
                 db_init();
                 @chmod(data_dir() . '/' . $c['db'], 0600);
@@ -105,24 +107,27 @@ function page_install(bool $post): void
             }
         }
     }
-    $h = '<h1>Installation de Shaarlite</h1>';
+    $h = '<h1>' . t('install.title') . '</h1>';
     foreach (array_merge($req, $errors) as $m) {
         $h .= '<p class="notice warn">' . e($m) . '</p>';
     }
     if (!$req) {
         $h .= '<form class="form" method="post" action="' . e(url('/install')) . '">'
-            . '<label>Titre du site <small>(« ' . e(trim(TITLE_SUFFIX)) . ' » sera ajouté à la fin ; vous pourrez le retirer dans les réglages)</small>'
-            . '<input type="text" name="title" value="' . e($v['title']) . '" maxlength="80" placeholder="Les liens de…" required autofocus></label>'
-            . '<label>Identifiant<input type="text" name="username" value="' . e($v['username']) . '" autocomplete="username" required></label>'
-            . '<label>Mot de passe <small>(12 caractères minimum)</small><input type="password" name="password" autocomplete="new-password" minlength="12" required></label>'
-            . '<label>Confirmez le mot de passe<input type="password" name="password2" autocomplete="new-password" minlength="12" required></label>'
-            . '<label>Adresse du site <small>(détectée, à corriger si besoin)</small><input type="text" name="base_url" value="' . e($v['base_url']) . '" required></label>'
-            . '<label>Fuseau horaire' . tz_select($v['timezone']) . '</label>'
+            . '<label>' . t('install.title_label') . ' <small>' . t('install.title_hint', ['suffix' => e(trim(TITLE_SUFFIX))]) . '</small>'
+            . '<input type="text" name="title" value="' . e($v['title']) . '" maxlength="80" placeholder="' . t('install.title_placeholder') . '" required autofocus></label>'
+            . '<label>' . t('login.user') . '<input type="text" name="username" value="' . e($v['username']) . '" autocomplete="username" required></label>'
+            . '<label>' . t('login.password') . ' <small>' . t('install.pw_hint') . '</small><input type="password" name="password" autocomplete="new-password" minlength="12" required></label>'
+            . '<label>' . t('install.pw2_label') . '<input type="password" name="password2" autocomplete="new-password" minlength="12" required></label>'
+            . '<label>' . t('install.base_label') . ' <small>' . t('install.base_hint') . '</small><input type="text" name="base_url" value="' . e($v['base_url']) . '" required></label>'
+            . '<label>' . t('settings.timezone') . tz_select($v['timezone']) . '</label>'
+            . (count($langs) > 1 ? '<label>' . t('settings.language') . '<select name="lang">'
+                . implode('', array_map(fn($k, $vv) => '<option value="' . e($k) . '"' . ($k === $curLang ? ' selected' : '') . '>' . e($vv) . '</option>', array_keys($langs), array_values($langs)))
+                . '</select></label>' : '')
             . '<label class="inline"><input type="checkbox" name="update_check" value="1"' . ((!$post || !empty($_POST['update_check'])) ? ' checked' : '') . '> '
-            . 'Me prévenir quand une nouvelle version de Shaarlite est publiée <small>(le site interroge GitHub une fois par jour ; rien n’est installé automatiquement)</small></label>'
-            . '<p><button class="primary">Installer</button></p></form>';
+            . t('install.update_label') . ' <small>' . t('install.update_hint') . '</small></label>'
+            . '<p><button class="primary">' . t('install.submit') . '</button></p></form>';
     }
-    echo bare_page('Installation', $h);
+    echo bare_page(t('install.page_title'), $h);
 }
 
 /* ---------- vérification de sécurité ---------- */
@@ -197,41 +202,40 @@ function security_checks(): array
         $reach = false;
     }
     $c[] = match ($d) {
-        '0' => ['ok', 'Dossier des données inaccessible depuis le web', data_web_path() === null ? 'Il est placé hors du site.' : 'Un fichier témoin déposé dedans n’a pas pu être téléchargé.'],
-        '1' => ['fail', 'Dossier des données ACCESSIBLE depuis le web', 'Votre serveur ignore le fichier .htaccess. La base garde un nom aléatoire, mais déplacez le dossier hors du site : voir le README, « Sécurité ».'],
-        default => ['unknown', 'Dossier des données : non vérifiable d’ici', 'Le site ne peut pas s’interroger lui-même sur ce serveur. Vérifiez à la main avec les liens en bas de page.'],
+        '0' => ['ok', t('sec.data.ok_title'), data_web_path() === null ? t('sec.data.ok_out') : t('sec.data.ok_probe')],
+        '1' => ['fail', t('sec.data.bad_title'), t('sec.data.bad_why')],
+        default => ['unknown', t('sec.data.unknown_title'), t('sec.data.unknown_why')],
     };
 
     // 2. code et scripts, 3. fichiers qui ne doivent pas être servis
     $probes = [
-        ['/app/index.html', 'Dossier du code (app) inaccessible', fn($r) => $r[0] === 200, 'fail', 'Le dossier app est servi par le serveur web. Ajoutez la règle indiquée dans le README pour votre serveur.'],
-        ['/bin/index.html', 'Dossier des scripts (bin) inaccessible', fn($r) => $r[0] === 200, 'fail', 'Le dossier bin est servi par le serveur web.'],
-        ['/README.md', 'Documentation non servie', fn($r) => $r[0] === 200 && str_contains($r[1], 'Shaarlite'), 'warn', 'Le README est lisible par tous. Sans gravité, mais il révèle le logiciel utilisé : vous pouvez le supprimer du serveur.'],
+        ['/app/index.html', t('sec.app.ok'), t('sec.app.bad'), fn($r) => $r[0] === 200, 'fail', t('sec.app.why')],
+        ['/bin/index.html', t('sec.bin.ok'), t('sec.bin.bad'), fn($r) => $r[0] === 200, 'fail', t('sec.bin.why')],
+        ['/README.md', t('sec.readme.ok'), t('sec.readme.bad'), fn($r) => $r[0] === 200 && str_contains($r[1], 'Shaarlite'), 'warn', t('sec.readme.why')],
     ];
     if (is_dir(ROOT . '/.git')) {
-        $probes[] = ['/.git/config', 'Dépôt git non exposé', fn($r) => $r[0] === 200 && str_contains($r[1], '[core]'), 'fail',
-            'Le dossier .git est téléchargeable : n’importe qui peut récupérer tout l’historique du site. Supprimez-le du serveur ou bloquez-le.'];
+        $probes[] = ['/.git/config', t('sec.git.ok'), t('sec.git.bad'), fn($r) => $r[0] === 200 && str_contains($r[1], '[core]'), 'fail', t('sec.git.why')];
     }
-    foreach ($probes as [$path, $label, $exposed, $level, $why]) {
+    foreach ($probes as [$path, $okLabel, $badLabel, $exposed, $level, $why]) {
         $r = ($self && $reach) ? self_request($path) : null;
         if ($r === null) {
             $reach = false;
-            $c[] = ['unknown', $label . ' : non vérifiable d’ici', 'À contrôler à la main : ' . $path];
+            $c[] = ['unknown', t('sec.unverifiable', ['label' => $okLabel]), t('sec.check_manually', ['path' => $path])];
         } elseif ($exposed($r)) {
-            $c[] = [$level, str_replace(['inaccessible', 'non servie', 'non exposé'], ['ACCESSIBLE', 'servie', 'EXPOSÉ'], $label), $why];
+            $c[] = [$level, $badLabel, $why];
         } else {
-            $c[] = ['ok', $label, 'Réponse du serveur : ' . $r[0] . '.'];
+            $c[] = ['ok', $okLabel, t('sec.server_response', ['code' => $r[0]])];
         }
     }
 
     // 4. HTTPS
     $host = (string) parse_url(base(), PHP_URL_HOST);
     if (is_https()) {
-        $c[] = ['ok', 'Connexion chiffrée (HTTPS)', 'Le mot de passe et la session voyagent chiffrés.'];
+        $c[] = ['ok', t('sec.https.ok_title'), t('sec.https.ok_why')];
     } elseif (in_array($host, ['localhost', '127.0.0.1', '[::1]'], true) || str_ends_with($host, '.localhost') || str_ends_with($host, '.test')) {
-        $c[] = ['ok', 'HTTP sur une adresse locale', 'Sans importance sur votre propre machine. En ligne, utilisez HTTPS.'];
+        $c[] = ['ok', t('sec.https.local_title'), t('sec.https.local_why')];
     } else {
-        $c[] = ['fail', 'Pas de HTTPS', 'Le mot de passe circule en clair à chaque connexion. Activez HTTPS chez votre hébergeur, puis mettez l’adresse en https:// dans les réglages.'];
+        $c[] = ['fail', t('sec.https.bad_title'), t('sec.https.bad_why')];
     }
 
     // 5. droits des fichiers (sans objet sous Windows)
@@ -243,25 +247,25 @@ function security_checks(): array
             }
         }
         $c[] = $loose
-            ? ['warn', 'Fichiers lisibles par les autres comptes du serveur', implode(', ', $loose) . ' : sur un hébergement partagé, limitez les droits à 600.']
-            : ['ok', 'Droits des fichiers de données', 'Configuration et base réservées au compte du site.'];
+            ? ['warn', t('sec.perms.warn_title'), t('sec.perms.warn_why', ['files' => implode(', ', $loose)])]
+            : ['ok', t('sec.perms.ok_title'), t('sec.perms.ok_why')];
     }
 
     // 6. nom de base
     $c[] = preg_match('/^links-[a-f0-9]{16,}\.db$/', (string) cfg('db', 'links.db'))
-        ? ['ok', 'Nom de base imprévisible', 'Même sans protection du dossier, le fichier ne peut pas être deviné.']
-        : ['warn', 'Nom de base prévisible', 'La base s’appelle « ' . cfg('db', 'links.db') . ' ». Renommez-la avec un nom aléatoire et indiquez-le dans data/config.php (clé « db »).'];
+        ? ['ok', t('sec.db.ok_title'), t('sec.db.ok_why')]
+        : ['warn', t('sec.db.warn_title'), t('sec.db.warn_why', ['db' => cfg('db', 'links.db')])];
 
     // 7. affichage des erreurs PHP
     $de = strtolower((string) (ini_get_all(null, true)['display_errors']['global_value'] ?? '0'));
     $c[] = in_array($de, ['1', 'on', 'stdout', 'yes', 'true'], true)
-        ? ['warn', 'Affichage des erreurs PHP activé sur le serveur', 'Shaarlite le coupe pour ses propres pages, mais une erreur de démarrage pourrait révéler des chemins. Désactivez display_errors chez l’hébergeur.']
-        : ['ok', 'Erreurs PHP non affichées aux visiteurs', 'Elles vont dans le journal du serveur.'];
+        ? ['warn', t('sec.errors.warn_title'), t('sec.errors.warn_why')]
+        : ['ok', t('sec.errors.ok_title'), t('sec.errors.ok_why')];
 
     // 8. version de PHP
     $c[] = PHP_VERSION_ID >= 80300
-        ? ['ok', 'PHP ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, 'Version récente.']
-        : ['warn', 'PHP ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, 'Vérifiez sur php.net/supported-versions que cette version reçoit encore des correctifs de sécurité, et passez à une plus récente si votre hébergeur le permet.'];
+        ? ['ok', 'PHP ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, t('sec.php.ok_why')]
+        : ['warn', 'PHP ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION, t('sec.php.warn_why')];
 
     return $c;
 }
@@ -271,20 +275,21 @@ function page_security(): void
     $first = !empty($_GET['first']);
     $checks = security_checks();
     $n = array_count_values(array_column($checks, 0)) + ['ok' => 0, 'warn' => 0, 'fail' => 0, 'unknown' => 0];
-    $label = ['ok' => 'OK', 'warn' => 'À améliorer', 'fail' => 'À corriger', 'unknown' => 'Non vérifiable'];
-    $h = ($first ? '' : admin_tabs('security')) . '<h1>Vérification de sécurité</h1>';
+    $label = ['ok' => t('sec.state.ok'), 'warn' => t('sec.state.warn'), 'fail' => t('sec.state.fail'), 'unknown' => t('sec.state.unknown')];
+    $h = ($first ? '' : admin_tabs('security')) . '<h1>' . t('sec.page_title') . '</h1>';
     if ($first) {
-        $h .= '<p>Shaarlite est installé. Avant d’y mettre vos liens, voici un contrôle de la configuration de ce serveur.</p>';
+        $h .= '<p>' . t('sec.first_intro') . '</p>';
     }
-    $h .= '<p class="notice' . ($n['fail'] ? ' warn' : ($n['warn'] ? '' : ' ok')) . '">' . $n['ok'] . ' point' . ($n['ok'] > 1 ? 's' : '') . ' OK'
-        . ($n['fail'] ? ', <b>' . $n['fail'] . ' à corriger</b>' : '') . ($n['warn'] ? ', ' . $n['warn'] . ' à améliorer' : '')
-        . ($n['unknown'] ? ', ' . $n['unknown'] . ' non vérifiable' . ($n['unknown'] > 1 ? 's' : '') : '') . '.</p><ul class="checks">';
+    $h .= '<p class="notice' . ($n['fail'] ? ' warn' : ($n['warn'] ? '' : ' ok')) . '">'
+        . t($n['ok'] > 1 ? 'sec.points_other' : 'sec.points_one', ['n' => $n['ok']])
+        . ($n['fail'] ? t('sec.sum_fail', ['n' => $n['fail']]) : '') . ($n['warn'] ? t('sec.sum_warn', ['n' => $n['warn']]) : '')
+        . ($n['unknown'] ? t($n['unknown'] > 1 ? 'sec.sum_unknown_other' : 'sec.sum_unknown_one', ['n' => $n['unknown']]) : '') . '.</p><ul class="checks">';
     foreach ($checks as [$st, $title, $detail]) {
         $h .= '<li class="' . $st . '"><span class="st">' . $label[$st] . '</span><div><b>' . e($title) . '</b><br><small>' . e($detail) . '</small></div></li>';
     }
     $h .= '</ul>';
     if ($n['unknown']) {
-        $h .= '<h2>À vérifier à la main</h2><p>Ouvrez chaque lien dans une fenêtre de navigation privée : il doit afficher une <b>erreur</b> (403 ou 404), jamais un contenu ni une page blanche.</p><ul>';
+        $h .= '<h2>' . t('sec.manual_title') . '</h2><p>' . t('sec.manual_intro') . '</p><ul>';
         $manual = ['/app/index.html', '/bin/index.html', '/README.md'];
         if (($w = data_web_path()) !== null) {
             array_unshift($manual, $w . '/index.html');
@@ -292,14 +297,14 @@ function page_security(): void
         foreach ($manual as $p) {
             $h .= '<li><a href="' . e(url($p)) . '" rel="noopener">' . e(abs_url($p)) . '</a></li>';
         }
-        $h .= '</ul>' . (PHP_SAPI === 'cli-server' ? '<p><small>Vous utilisez le serveur de test de PHP, qui ne traite qu’une requête à la fois : il ne peut pas s’interroger lui-même. Sur un vrai hébergement, ces contrôles se font seuls.</small></p>' : '');
+        $h .= '</ul>' . (PHP_SAPI === 'cli-server' ? '<p><small>' . t('sec.manual_cli') . '</small></p>' : '');
     }
     $again = url('/admin/security', ['first' => $first ? 1 : null]);
     $h .= '<p>' . ($first
-            ? '<a class="btn" href="' . e(url('/admin/welcome')) . '">Continuer : importer mes liens</a> <a href="' . e($again) . '">Relancer la vérification</a>'
-            : '<a class="btn" href="' . e($again) . '">Relancer la vérification</a>') . '</p>'
-        . '<p><small>Ce contrôle porte sur la configuration du serveur. Il repère les erreurs d’installation courantes, ce n’est pas un audit.</small></p>';
-    echo layout('Sécurité', $h, ['noindex' => true]);
+            ? '<a class="btn" href="' . e(url('/admin/welcome')) . '">' . t('sec.continue_import') . '</a> <a href="' . e($again) . '">' . t('sec.recheck') . '</a>'
+            : '<a class="btn" href="' . e($again) . '">' . t('sec.recheck') . '</a>') . '</p>'
+        . '<p><small>' . t('sec.not_audit') . '</small></p>';
+    echo layout(t('tab.security'), $h, ['noindex' => true]);
 }
 
 /* ---------- outils ---------- */
@@ -309,13 +314,13 @@ function admin_tabs(string $current): string
 {
     $n = (int) q('SELECT COUNT(*) FROM links WHERE flagged=1')->fetchColumn();
     $tabs = [
-        'tools' => ['Outils', url('/admin/tools')],
-        'tags' => ['Tags', url('/admin/tags')],
-        'settings' => ['Réglages', url('/admin/settings')],
-        'security' => ['Sécurité', url('/admin/security')],
-        'flagged' => ['À vérifier' . ($n ? ' <b class="count">' . $n . '</b>' : ''), url('/', ['flagged' => 1])],
+        'tools' => [t('tab.tools'), url('/admin/tools')],
+        'tags' => [t('nav.tags'), url('/admin/tags')],
+        'settings' => [t('tab.settings'), url('/admin/settings')],
+        'security' => [t('tab.security'), url('/admin/security')],
+        'flagged' => [t('home.to_verify') . ($n ? ' <b class="count">' . $n . '</b>' : ''), url('/', ['flagged' => 1])],
     ];
-    $h = '<nav class="tabs" aria-label="Administration">';
+    $h = '<nav class="tabs" aria-label="' . t('tab.admin_aria') . '">';
     foreach ($tabs as $k => [$label, $href]) {
         $h .= '<a' . ($k === $current ? ' class="on" aria-current="page"' : '') . ' href="' . e($href) . '">' . $label . '</a>';
     }
@@ -345,39 +350,37 @@ function page_tools(string $flash = '', bool $error = false): void
     }
     $exp = meta_get('data_exposed', '?');
     if ($exp === '1') {
-        $h .= '<p class="notice warn"><b>Attention :</b> le dossier « data » est joignable depuis le web. Votre serveur ignore le fichier .htaccess. '
-            . 'La base reste difficile à trouver (son nom est aléatoire), mais déplacez ce dossier hors du site : voir le README, « Sécurité ».</p>';
+        $h .= '<p class="notice warn">' . t('tools.data_warn') . '</p>';
     }
 
     // vue d'ensemble : chaque chiffre mène à la liste correspondante
     $tile = fn(int $n, string $label, string $href) => '<a class="stat" href="' . e($href) . '"><b>' . number_format($n, 0, ',', ' ') . '</b><span>' . $label . '</span></a>';
     $h .= '<div class="stats">'
-        . $tile((int) $s['total'], 'liens', url('/'))
-        . $tile((int) $s['priv'], 'privés', url('/', ['visibility' => 'private']))
-        . $tile((int) $s['notes'], 'notes', url('/', ['notes' => 1]))
-        . $tile($tags, 'tags', url('/tags/cloud'))
-        . $tile((int) $s['flagged'], 'à vérifier', url('/', ['flagged' => 1]))
+        . $tile((int) $s['total'], t('stat.links'), url('/'))
+        . $tile((int) $s['priv'], t('stat.private'), url('/', ['visibility' => 'private']))
+        . $tile((int) $s['notes'], t('stat.notes'), url('/', ['notes' => 1]))
+        . $tile($tags, t('stat.tags'), url('/tags/cloud'))
+        . $tile((int) $s['flagged'], t('stat.flagged'), url('/', ['flagged' => 1]))
         . '</div><div class="cards">';
 
     // ajouter depuis le navigateur
-    $h .= '<section class="card"><h2>Ajouter depuis le navigateur</h2>'
-        . '<p>Glissez ce bouton dans votre barre de favoris, puis cliquez dessus sur n’importe quelle page pour l’enregistrer.</p>'
+    $h .= '<section class="card"><h2>' . t('tools.bm_title') . '</h2>'
+        . '<p>' . t('tools.bm_intro') . '</p>'
         . '<p><a class="bm" href="' . e($bm) . '">✚ Shaarli(te)</a></p>'
-        . '<p class="hint">Un bookmarklet Shaarli existant continue de fonctionner tel quel.</p></section>';
+        . '<p class="hint">' . t('tools.bm_note') . '</p></section>';
 
     // contrôle des liens
-    $h .= '<section class="card"><h2>Contrôle des liens</h2>';
+    $h .= '<section class="card"><h2>' . t('tools.check_title') . '</h2>';
     if (function_exists('curl_multi_init')) {
         $kv = fn(string $k, string $label) => '<a href="' . e(url('/', ['check' => $k])) . '"><b>' . (int) $s[$k] . '</b> ' . $label . '</a>';
-        $h .= '<p class="kv"><span><b>' . (int) $s['checked'] . '</b> contrôlés :</span>' . $kv('ok', 'OK') . $kv('blocked', 'bloquent les robots')
-            . $kv('failing', 'en échec') . $kv('ignored', 'exclus')
-            . '<a href="' . e(url('/', ['flagged' => 1])) . '"><b>' . (int) $s['flagged'] . '</b> à vérifier</a></p>'
-            . '<form method="post" action="' . e(url('/admin/check/run')) . '">' . csrf_field() . '<p><button>Vérifier 40 liens maintenant</button></p></form>'
-            . '<p class="hint">Environ 30 secondes. Un lien est signalé après 3 échecs sur 3 jours différents, jamais supprimé.</p>'
-            . '<details><summary>Automatiser le contrôle</summary><p class="hint">Activez le contrôle en arrière-plan dans les <a href="' . e(url('/admin/settings')) . '">réglages</a>, '
-            . 'ou programmez cette tâche cron une fois par heure :</p><pre>php ' . e((realpath(ROOT) ?: ROOT) . '/bin/check.php') . ' --limit=300</pre></details>';
+        $h .= '<p class="kv"><span><b>' . (int) $s['checked'] . '</b> ' . t('tools.checked') . '</span>' . $kv('ok', t('check.filter.ok')) . $kv('blocked', t('check.filter.blocked'))
+            . $kv('failing', t('check.filter.failing')) . $kv('ignored', t('tools.kv_excluded'))
+            . '<a href="' . e(url('/', ['flagged' => 1])) . '"><b>' . (int) $s['flagged'] . '</b> ' . t('home.to_verify') . '</a></p>'
+            . '<form method="post" action="' . e(url('/admin/check/run')) . '">' . csrf_field() . '<p><button>' . t('tools.check_now') . '</button></p></form>'
+            . '<p class="hint">' . t('tools.check_hint') . '</p>'
+            . '<details><summary>' . t('tools.automate') . '</summary><p class="hint">' . t('tools.automate_hint', ['settings' => '<a href="' . e(url('/admin/settings')) . '">' . t('tools.settings_word') . '</a>']) . '</p><pre>php ' . e((realpath(ROOT) ?: ROOT) . '/bin/check.php') . ' --limit=300</pre></details>';
     } else {
-        $h .= '<p class="notice">Le contrôle des liens demande l’extension PHP « curl », absente sur ce serveur.</p>';
+        $h .= '<p class="notice">' . t('tools.no_curl') . '</p>';
     }
     $h .= '</section>';
 
@@ -388,45 +391,45 @@ function page_tools(string $flash = '', bool $error = false): void
             $files[] = basename($f);
         }
     }
-    $h .= '<section class="card"><h2>Importer</h2>'
-        . '<p>Un <code>datastore.php</code> de Shaarli, le JSON de son API ou un export HTML de favoris. Sans doublon si vous recommencez.</p>'
+    $h .= '<section class="card"><h2>' . t('tools.import_title') . '</h2>'
+        . '<p>' . t('tools.import_intro') . '</p>'
         . '<form class="form" method="post" action="' . e(url('/admin/import')) . '" enctype="multipart/form-data">' . csrf_field()
-        . '<input type="file" name="file" aria-label="Fichier à importer">';
+        . '<input type="file" name="file" aria-label="' . t('tools.import_file_label') . '">';
     if ($files) {
-        $h .= '<label><span>Ou un fichier déjà sur le serveur <small>(dossier <code>data/import</code>)</small></span>'
-            . '<select name="server_file"><option value="">Aucun</option>';
+        $h .= '<label><span>' . t('tools.import_server') . '</span>'
+            . '<select name="server_file"><option value="">' . t('tools.none') . '</option>';
         foreach ($files as $f) {
             $h .= '<option>' . e($f) . '</option>';
         }
         $h .= '</select></label>';
     }
-    $h .= '<p><button class="primary">Importer</button> <a href="' . e(url('/admin/welcome')) . '">Assistant pas à pas</a></p></form>'
-        . '<p class="hint">' . e(upload_limit()) . ' maximum par envoi sur ce serveur'
-        . ($files ? '.' : '. Fichier plus gros ? Déposez-le par FTP dans <code>data/import/</code>, il apparaîtra ici.') . '</p></section>';
+    $h .= '<p><button class="primary">' . t('tools.import_btn') . '</button> <a href="' . e(url('/admin/welcome')) . '">' . t('tools.wizard') . '</a></p></form>'
+        . '<p class="hint">' . t('tools.upload_limit', ['max' => e(upload_limit())])
+        . ($files ? '.' : t('tools.upload_bigger')) . '</p></section>';
 
     // exporter
-    $h .= '<section class="card"><h2>Exporter</h2><p>Tous vos liens, privés compris, pour une sauvegarde ou pour un autre outil.</p>'
-        . '<p><a class="btn" href="' . e(url('/admin/export')) . '">HTML de favoris</a><a class="btn" href="' . e(url('/admin/export', ['format' => 'json'])) . '">JSON</a></p>'
-        . '<p class="hint">Le JSON conserve les permaliens. Pour une sauvegarde complète, copiez aussi le dossier <code>data</code>.</p></section>';
+    $h .= '<section class="card"><h2>' . t('tools.export_title') . '</h2><p>' . t('tools.export_intro') . '</p>'
+        . '<p><a class="btn" href="' . e(url('/admin/export')) . '">' . t('tools.export_html') . '</a><a class="btn" href="' . e(url('/admin/export', ['format' => 'json'])) . '">JSON</a></p>'
+        . '<p class="hint">' . t('tools.export_hint') . '</p></section>';
 
     // version
     $last = (int) meta_get('update_checked_at', '0');
     $up = update_available();
     $h .= '<section class="card"><h2>Version</h2><p>Shaarlite <b>' . e(APP_VERSION) . '</b>'
-        . ($up ? ' · <a href="' . e($up['url']) . '" target="_blank" rel="noopener noreferrer"><b>version ' . e($up['version']) . ' disponible</b></a>' : '') . '</p>'
+        . ($up ? ' · <a href="' . e($up['url']) . '" target="_blank" rel="noopener noreferrer"><b>' . t('tools.version_available', ['version' => e($up['version'])]) . '</b></a>' : '') . '</p>'
         . update_form($up)
-        . '<form method="post" action="' . e(url('/admin/update/check')) . '">' . csrf_field() . '<p><button>Vérifier maintenant</button></p></form>'
-        . '<p class="hint">' . (cfg('update_check') ? ($last ? 'Dernière vérification le ' . e(fmt_date($last)) . '.' : 'Pas encore vérifié.')
-            : 'Avis de mise à jour désactivé, à activer dans les <a href="' . e(url('/admin/settings')) . '">réglages</a>.') . '</p></section>';
+        . '<form method="post" action="' . e(url('/admin/update/check')) . '">' . csrf_field() . '<p><button>' . t('tools.check_update_now') . '</button></p></form>'
+        . '<p class="hint">' . (cfg('update_check') ? ($last ? t('tools.last_check', ['date' => e(fmt_date($last))]) : t('tools.not_checked'))
+            : t('tools.update_disabled', ['settings' => '<a href="' . e(url('/admin/settings')) . '">' . t('tools.settings_word') . '</a>'])) . '</p></section>';
 
     // sécurité
-    $h .= '<section class="card"><h2>Sécurité</h2><p>Dossier des données : <b class="' . ($exp === '1' ? 'bad' : ($exp === '0' ? 'good' : '')) . '">'
-        . ['1' => 'exposé', '0' => 'protégé', '?' => 'non vérifié'][$exp] . '</b></p>'
-        . '<p><a class="btn" href="' . e(url('/admin/security')) . '">Lancer la vérification</a></p>'
-        . '<p class="hint">Contrôle l’accès aux dossiers, HTTPS, les droits des fichiers et la version de PHP.</p></section>';
+    $h .= '<section class="card"><h2>' . t('tab.security') . '</h2><p>' . t('tools.sec_data') . ' <b class="' . ($exp === '1' ? 'bad' : ($exp === '0' ? 'good' : '')) . '">'
+        . ['1' => t('tools.exposed'), '0' => t('tools.protected'), '?' => t('tools.unverified')][$exp] . '</b></p>'
+        . '<p><a class="btn" href="' . e(url('/admin/security')) . '">' . t('tools.run_check') . '</a></p>'
+        . '<p class="hint">' . t('tools.sec_hint') . '</p></section>';
 
     $h .= '</div>';
-    echo layout('Outils', $h, ['noindex' => true]);
+    echo layout(t('tab.tools'), $h, ['noindex' => true]);
 }
 
 /** Formulaire « Installer la version X », ou la raison pour laquelle ce n'est pas possible sur ce serveur. */
@@ -437,12 +440,12 @@ function update_form(?array $up): string
     }
     require_once __DIR__ . '/update.php';
     if ($b = update_blockers()) {
-        return '<p class="hint">Mise à jour en un clic indisponible ici (' . e(implode(', ', $b)) . '). Téléchargez l’archive depuis la page de la version et remplacez les fichiers.</p>';
+        return '<p class="hint">' . t('update.unavailable', ['reasons' => e(implode(', ', $b))]) . '</p>';
     }
     return '<form class="form" method="post" action="' . e(url('/admin/update/install')) . '">' . csrf_field()
-        . '<label>Votre mot de passe <small>(pour confirmer)</small><input type="password" name="current" autocomplete="current-password" required></label>'
-        . '<p><button class="primary">Installer la version ' . e($up['version']) . '</button></p></form>'
-        . '<p class="hint">Avant de remplacer quoi que ce soit, le code actuel, la configuration et la base sont copiés dans <code>data/backup</code>. Vos données ne sont pas touchées.</p>';
+        . '<label>' . t('update.password_label') . ' <small>' . t('update.password_hint') . '</small><input type="password" name="current" autocomplete="current-password" required></label>'
+        . '<p><button class="primary">' . t('update.install_btn', ['version' => e($up['version'])]) . '</button></p></form>'
+        . '<p class="hint">' . t('update.backup_note') . '</p>';
 }
 
 /* ---------- accueil après installation : d'où viennent vos liens ? ---------- */
@@ -450,34 +453,33 @@ function update_form(?array $up): string
 function page_welcome(string $flash = '', bool $done = false): void
 {
     $n = (int) q('SELECT COUNT(*) FROM links')->fetchColumn();
-    $h = '<h1>Vos liens</h1>';
+    $h = '<h1>' . t('welcome.title') . '</h1>';
     if ($flash !== '') {
         $h .= '<p class="notice ' . ($done ? 'ok' : 'warn') . '">' . e($flash) . '</p>';
     }
     if ($done) {
         $priv = (int) q('SELECT COUNT(*) FROM links WHERE private=1')->fetchColumn();
-        $h .= '<p>Votre site contient maintenant <b>' . $n . ' liens</b>' . ($priv ? ', dont ' . $priv . ' privés' : '') . '.</p>'
-            . '<p><a class="btn" href="' . e(url('/')) . '">Voir mes liens</a> · <a href="' . e(url('/admin/tools')) . '">Outils et bookmarklet</a></p>'
-            . '<p><small>Un autre fichier à ajouter ? Utilisez de nouveau cette page, l’import ne crée pas de doublon.</small></p>';
+        $h .= '<p>' . t('welcome.now_has', ['n' => $n]) . ($priv ? t('welcome.of_which_private', ['n' => $priv]) : '') . '.</p>'
+            . '<p><a class="btn" href="' . e(url('/')) . '">' . t('welcome.see_links') . '</a> · <a href="' . e(url('/admin/tools')) . '">' . t('welcome.tools') . '</a></p>'
+            . '<p><small>' . t('welcome.again') . '</small></p>';
     } else {
-        $h .= '<p>Shaarlite est installé' . ($n ? ' et contient ' . $n . ' liens' : '') . '. D’où viennent vos liens ?</p>';
+        $h .= '<p>' . ($n ? t('welcome.intro_count', ['n' => $n]) : t('welcome.intro')) . '</p>';
     }
     $form = fn(string $label, string $accept) => '<form class="form" method="post" action="' . e(url('/admin/import')) . '" enctype="multipart/form-data">'
         . csrf_field() . '<input type="hidden" name="from" value="welcome">'
         . '<label>' . $label . '<input type="file" name="file" accept="' . $accept . '" required></label>'
-        . '<p><button class="primary">Importer</button></p></form>';
+        . '<p><button class="primary">' . t('tools.import_btn') . '</button></p></form>';
     $max = e(upload_limit());
-    $h .= '<section class="choice"><h2>Je viens de Shaarli</h2>'
-        . '<p>Envoyez le fichier <code>datastore.php</code>. Il se trouve dans le dossier <code>data</code> de votre Shaarli : récupérez-le par FTP ou avec le gestionnaire de fichiers de votre hébergeur. '
-        . 'Tout est repris : liens publics et privés, tags, dates et permaliens, donc vos adresses déjà référencées restent valides.</p>'
-        . $form('Fichier datastore.php', '.php') . '</section>'
-        . '<section class="choice"><h2>J’ai un export de favoris</h2>'
-        . '<p>Envoyez le fichier HTML exporté depuis un navigateur (Firefox, Chrome, Safari) ou un autre service de favoris. Les tags et les dates sont repris quand le fichier les contient.</p>'
-        . $form('Fichier de favoris (.html)', '.html,.htm') . '</section>'
-        . '<section class="choice"><h2>Je pars de zéro</h2>'
-        . '<p><a class="btn" href="' . e(url('/admin/tools')) . '">Passer cette étape</a> Vous pourrez importer plus tard depuis Outils.</p></section>'
-        . '<p><small>Taille maximale d’envoi sur ce serveur : ' . $max . '. Au-delà, déposez le fichier dans <code>data/import/</code> et importez-le depuis Outils.</small></p>';
-    echo layout('Vos liens', $h, ['noindex' => true]);
+    $h .= '<section class="choice"><h2>' . t('welcome.from_shaarli') . '</h2>'
+        . '<p>' . t('welcome.from_shaarli_text') . '</p>'
+        . $form(t('welcome.datastore_file'), '.php') . '</section>'
+        . '<section class="choice"><h2>' . t('welcome.from_bookmarks') . '</h2>'
+        . '<p>' . t('welcome.from_bookmarks_text') . '</p>'
+        . $form(t('welcome.bookmarks_file'), '.html,.htm') . '</section>'
+        . '<section class="choice"><h2>' . t('welcome.from_scratch') . '</h2>'
+        . '<p><a class="btn" href="' . e(url('/admin/tools')) . '">' . t('welcome.skip') . '</a> ' . t('welcome.skip_note') . '</p></section>'
+        . '<p><small>' . t('welcome.max_upload', ['max' => $max]) . '</small></p>';
+    echo layout(t('welcome.title'), $h, ['noindex' => true]);
 }
 
 /** Taille maximale d'un envoi, lue dans la configuration PHP du serveur : la plus petite des deux limites qui s'appliquent. */
@@ -508,13 +510,13 @@ function page_import(): void
     $f = $_FILES['file'] ?? null;
     if (is_array($f) && ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && is_uploaded_file((string) $f['tmp_name'])) {
         if ((int) $f['size'] > IMPORT_MAX_BYTES) {
-            $back('Fichier trop volumineux.');
+            $back(t('import.too_big'));
             return;
         }
         $raw = (string) file_get_contents((string) $f['tmp_name']);
         $name = (string) $f['name'];
     } elseif (is_array($f) && in_array($f['error'] ?? 0, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
-        $back('Fichier refusé par le serveur : il dépasse la taille autorisée (' . upload_limit() . '). Déposez-le dans data/import/ par FTP, puis importez-le depuis Outils.');
+        $back(t('import.rejected', ['limit' => upload_limit()]));
         return;
     } elseif (($sf = str_param($_POST, 'server_file', 200)) !== '') {
         $path = data_dir() . '/import/' . basename($sf); // basename : jamais hors de data/import/
@@ -524,24 +526,24 @@ function page_import(): void
         }
     }
     if ($raw === null) {
-        $back('Aucun fichier reçu.');
+        $back(t('import.no_file'));
         return;
     }
     @set_time_limit(120);
     $r = parse_import($raw);
     if (isset($r['error']) || !$r['items']) {
-        $back('Import impossible : ' . ($r['error'] ?? 'aucun lien trouvé dans le fichier.'));
+        $back(t('import.failed', ['reason' => $r['error'] ?? t('import.no_links')]));
         return;
     }
     $st = import_links($r['items']);
     $red = !empty($r['redirects']) ? import_tag_redirects($r['redirects']) : 0;
-    $label = ['datastore' => 'datastore.php de Shaarli', 'json' => 'JSON', 'html' => 'export HTML'][$r['format']] ?? $r['format'];
-    $msg = 'Import de « ' . $name . ' » (' . $label . ') : ' . $st['added'] . ' ajoutés, ' . $st['updated'] . ' mis à jour, ' . $st['skipped'] . ' ignorés (déjà présents ou vides).';
+    $label = ['datastore' => t('import.fmt_datastore'), 'json' => 'JSON', 'html' => t('import.fmt_html')][$r['format']] ?? $r['format'];
+    $msg = t('import.result', ['name' => $name, 'label' => $label, 'added' => $st['added'], 'updated' => $st['updated'], 'skipped' => $st['skipped']]);
     if ($red) {
-        $msg .= ' ' . $red . ' redirection' . ($red > 1 ? 's' : '') . ' de tags enregistrée' . ($red > 1 ? 's' : '') . '.';
+        $msg .= ' ' . t($red > 1 ? 'import.redirects_other' : 'import.redirects_one', ['n' => $red]);
     }
     if ($r['format'] === 'html') {
-        $msg .= ' Ce format ne contient pas les permaliens : les liens ajoutés en ont reçu de nouveaux.';
+        $msg .= ' ' . t('import.html_note');
     }
     $back($msg, true);
 }
@@ -558,24 +560,24 @@ function page_tags(bool $post): void
         tag_redirect_target('');
         q('DELETE FROM tag_redirect WHERE old=?', [$old]);
         bump_rev();
-        $ok = 'Redirection de « ' . $old . ' » retirée.';
+        $ok = t('tags.redirect_removed', ['old' => $old]);
         $old = '';
     } elseif ($post) {
         $new = trim(str_param($_POST, 'new', 200));
         $clean = normalize_tags($new);
         $stored = $old === '' ? false : q('SELECT MIN(tag) FROM tags WHERE tag=?', [$old])->fetchColumn();
         if (!is_string($stored) || $stored === '') {
-            $err = 'Le tag « ' . $old . ' » n’existe pas.';
+            $err = t('tags.not_exist', ['old' => $old]);
         } elseif (count($clean) !== 1) {
-            $err = 'Indiquez un seul tag comme nouveau nom, sans espace ni virgule.';
+            $err = t('tags.one_only');
         } elseif ($clean[0] === $stored && (int) q('SELECT COUNT(DISTINCT tag COLLATE BINARY) FROM tags WHERE tag=?', [$old])->fetchColumn() < 2) {
-            $err = 'Le nouveau nom est identique à l’ancien.';
+            $err = t('tags.same');
         } else {
             $merge = mb_strtolower($clean[0]) !== mb_strtolower($stored)
                 && (bool) q('SELECT 1 FROM tags WHERE tag=? LIMIT 1', [$clean[0]])->fetchColumn();
             $n = rename_tag($stored, $clean[0]);
-            $ok = '« ' . $stored . ' » ' . ($merge ? 'fusionné avec' : 'renommé en') . ' « ' . $clean[0] . ' » sur ' . $n . ' lien' . ($n > 1 ? 's' : '') . '.'
-                . (mb_strtolower($clean[0]) !== mb_strtolower($stored) ? ' Les anciennes adresses redirigent vers le nouveau tag.' : '');
+            $ok = t($n > 1 ? 'tags.result_other' : 'tags.result_one', ['a' => $stored, 'verb' => $merge ? t('tags.verb_merged') : t('tags.verb_renamed'), 'b' => $clean[0], 'n' => $n])
+                . (mb_strtolower($clean[0]) !== mb_strtolower($stored) ? t('tags.redirect_note') : '');
             $old = $new = '';
         }
     }
@@ -595,33 +597,32 @@ function page_tags(bool $post): void
         $list .= '<option value="' . e($t['tag']) . '">';
     }
     $list .= '</datalist>';
-    $h .= '<div class="cards"><section class="card form wide"><h2>Renommer ou fusionner un tag</h2>'
-        . '<p class="hint">Donnez un nouveau nom pour renommer. Si ce nom est déjà celui d’un autre tag, les deux sont fusionnés. '
-        . 'Dans les deux cas, les adresses de l’ancien tag (pages et flux) redirigent vers le nouveau : rien n’est perdu côté moteurs de recherche.</p>'
+    $h .= '<div class="cards"><section class="card form wide"><h2>' . t('tags.rename_title') . '</h2>'
+        . '<p class="hint">' . t('tags.rename_hint') . '</p>'
         . '<form method="post" action="' . e(url('/admin/tags')) . '">' . csrf_field() . $list . '<div class="cols">'
-        . '<label>Tag actuel<input type="text" name="old" list="taglist" value="' . e($old) . '" autocapitalize="off" autocomplete="off" required></label>'
-        . '<label>Nouveau nom<input type="text" name="new" list="taglist" value="' . e($new) . '" autocapitalize="off" autocomplete="off" maxlength="60" required></label>'
-        . '</div><p><button class="primary">Renommer</button></p></form></section>';
+        . '<label>' . t('tags.current') . '<input type="text" name="old" list="taglist" value="' . e($old) . '" autocapitalize="off" autocomplete="off" required></label>'
+        . '<label>' . t('tags.new_name') . '<input type="text" name="new" list="taglist" value="' . e($new) . '" autocapitalize="off" autocomplete="off" maxlength="60" required></label>'
+        . '</div><p><button class="primary">' . t('tags.rename_btn') . '</button></p></form></section>';
 
-    $h .= '<section class="card wide"><h2>Redirections en place <small>(' . count($redirs) . ')</small></h2>';
+    $h .= '<section class="card wide"><h2>' . t('tags.redirects_title') . ' <small>(' . count($redirs) . ')</small></h2>';
     if (!$redirs) {
-        $h .= '<p class="hint">Aucune pour le moment. Chaque renommage ou fusion en crée une.</p>';
+        $h .= '<p class="hint">' . t('tags.no_redirects') . '</p>';
     } else {
-        $h .= '<p class="hint">Retirer une redirection ne modifie aucun lien : l’ancienne adresse affichera simplement « aucun lien ».</p><ul class="redirs">';
+        $h .= '<p class="hint">' . t('tags.redirects_hint') . '</p><ul class="redirs">';
         foreach ($redirs as $r) {
             $h .= '<li><span class="tag">' . e($r['old']) . '</span> → <a class="tag" href="' . e(url('/', ['searchtags' => $r['new']])) . '">' . e($r['new']) . '</a>'
                 . '<form method="post" action="' . e(url('/admin/tags')) . '">' . csrf_field() . '<input type="hidden" name="old" value="' . e($r['old']) . '">'
-                . '<button class="linklike" name="do" value="forget">retirer</button></form></li>';
+                . '<button class="linklike" name="do" value="forget">' . t('tags.remove') . '</button></form></li>';
         }
         $h .= '</ul>';
     }
-    $h .= '</section><section class="card wide"><h2>Tous les tags <small>(' . count($tags) . ')</small></h2>'
-        . '<p class="hint">Cliquez sur un tag pour le placer dans le formulaire.</p><p class="cloud pick">';
+    $h .= '</section><section class="card wide"><h2>' . t('tags.all_title') . ' <small>(' . count($tags) . ')</small></h2>'
+        . '<p class="hint">' . t('tags.all_hint') . '</p><p class="cloud pick">';
     foreach ($tags as $t) {
         $h .= '<a class="tag" href="' . e(url('/admin/tags', ['tag' => $t['tag']])) . '">' . e($t['tag']) . '<sup>' . (int) $t['n'] . '</sup></a> ';
     }
     $h .= '</p></section></div>';
-    echo layout('Tags', $h, ['noindex' => true]);
+    echo layout(t('nav.tags'), $h, ['noindex' => true]);
 }
 
 /* ---------- réglages ---------- */
@@ -637,6 +638,9 @@ function page_settings(bool $post): void
         $new['base_url'] = rtrim(trim(str_param($_POST, 'base_url', 300)), '/');
         $new['timezone'] = str_param($_POST, 'timezone', 60);
         $new['per_page'] = max(5, min(100, (int) ($_POST['per_page'] ?? 20)));
+        $langs = lang_available();
+        $lc = (string) ($_POST['lang'] ?? '');
+        $new['lang'] = isset($langs[$lc]) ? $lc : ($c['lang'] ?? 'fr');
         $new['default_private'] = empty($_POST['default_private']) ? 0 : 1;
         $new['links_new_tab'] = empty($_POST['links_new_tab']) ? 0 : 1;
         $new['count_hits'] = empty($_POST['count_hits']) ? 0 : 1;
@@ -649,20 +653,20 @@ function page_settings(bool $post): void
         $new['noindex'] = empty($_POST['noindex']) ? 0 : 1;
         $new['update_check'] = empty($_POST['update_check']) ? 0 : 1;
         if (!valid_base_url($new['base_url'])) {
-            $msg[] = 'Adresse du site invalide.';
+            $msg[] = t('err.bad_base_url');
         }
         if (!in_array($new['timezone'], timezone_identifiers_list(), true)) {
-            $msg[] = 'Fuseau horaire inconnu.';
+            $msg[] = t('err.bad_timezone');
         }
         $p1 = str_param($_POST, 'password', 1000);
         $userNew = trim(str_param($_POST, 'username', 60));
         if ($p1 !== '' || ($userNew !== '' && $userNew !== $c['username'])) { // changement sensible : mot de passe actuel exigé
             if (!password_verify(str_param($_POST, 'current', 1000), (string) $c['password_hash'])) {
-                $msg[] = 'Mot de passe actuel incorrect.';
+                $msg[] = t('settings.pw_current_bad');
             } elseif ($p1 !== '' && strlen($p1) < 12) {
-                $msg[] = 'Le nouveau mot de passe doit faire au moins 12 caractères.';
+                $msg[] = t('settings.pw_new_short');
             } elseif ($p1 !== str_param($_POST, 'password2', 1000)) {
-                $msg[] = 'Les deux nouveaux mots de passe ne sont pas identiques.';
+                $msg[] = t('settings.pw_new_mismatch');
             } else {
                 if ($p1 !== '') {
                     $new['password_hash'] = password_hash($p1, defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT);
@@ -688,12 +692,12 @@ function page_settings(bool $post): void
                 cfg('title'); // recharge
                 $c = config_all(true) ?? [];
                 bump_rev();
-                $ok = 'Réglages enregistrés.';
+                $ok = t('settings.saved');
             } else {
-                $msg[] = 'Écriture de la configuration impossible.';
+                $msg[] = t('err.config_write');
             }
         } else {
-            $c = array_merge($c, array_intersect_key($new, array_flip(['title', 'base_url', 'timezone', 'per_page', 'default_private', 'links_new_tab', 'count_hits', 'public_hits', 'accent_light', 'accent_dark', 'auto_check', 'noindex', 'update_check'])));
+            $c = array_merge($c, array_intersect_key($new, array_flip(['title', 'base_url', 'timezone', 'per_page', 'lang', 'default_private', 'links_new_tab', 'count_hits', 'public_hits', 'accent_light', 'accent_dark', 'auto_check', 'noindex', 'update_check'])));
         }
     }
     $h = admin_tabs('settings');
@@ -707,34 +711,37 @@ function page_settings(bool $post): void
     $opt = fn(string $k, string $label, string $hint) => '<label class="opt"><input type="checkbox" name="' . $k . '" value="1"' . $chk($k) . '>'
         . '<span>' . $label . '<small>' . $hint . '</small></span></label>';
     $h .= '<form method="post" action="' . e(url('/admin/settings')) . '">' . csrf_field() . '<div class="cards">'
-        . '<section class="card form"><h2>Site</h2>'
-        . '<label>Titre<input type="text" name="title" value="' . e((string) $c['title']) . '" maxlength="100" required></label>'
-        . '<label>Adresse <small>pour les flux, le sitemap et le bookmarklet</small><input type="text" name="base_url" value="' . e((string) ($c['base_url'] ?? '')) . '" required></label>'
-        . '<label>Fuseau horaire' . tz_select((string) ($c['timezone'] ?? 'UTC')) . '</label>'
-        . '<label>Liens par page<input type="text" name="per_page" value="' . (int) ($c['per_page'] ?? 20) . '" inputmode="numeric" class="short"></label>'
+        . '<section class="card form"><h2>' . t('settings.site') . '</h2>'
+        . '<label>' . t('settings.title_label') . '<input type="text" name="title" value="' . e((string) $c['title']) . '" maxlength="100" required></label>'
+        . '<label>' . t('settings.address') . ' <small>' . t('settings.address_hint') . '</small><input type="text" name="base_url" value="' . e((string) ($c['base_url'] ?? '')) . '" required></label>'
+        . '<label>' . t('settings.timezone') . tz_select((string) ($c['timezone'] ?? 'UTC')) . '</label>'
+        . '<label>' . t('settings.per_page') . '<input type="text" name="per_page" value="' . (int) ($c['per_page'] ?? 20) . '" inputmode="numeric" class="short"></label>'
+        . (count($ls = lang_available()) > 1 ? '<label>' . t('settings.language') . '<select name="lang">'
+            . implode('', array_map(fn($k, $v) => '<option value="' . e($k) . '"' . (($c['lang'] ?? 'fr') === $k ? ' selected' : '') . '>' . e($v) . '</option>', array_keys($ls), array_values($ls)))
+            . '</select></label>' : '')
         . '</section>'
-        . '<section class="card form"><h2>Options</h2>'
-        . $opt('default_private', 'Nouveaux liens privés par défaut', 'La case « Privé » est cochée d’office à l’ajout.')
-        . $opt('links_new_tab', 'Ouvrir les liens dans un nouvel onglet', 'Les liens de la liste s’ouvrent dans un onglet séparé.')
-        . $opt('count_hits', 'Compter les clics sur les liens', 'Un simple compteur par lien, visible de vous seul. Rien n’est gardé sur les visiteurs.')
-        . $opt('public_hits', 'Afficher le compteur aux visiteurs', 'Le nombre de clics est montré à tout le monde, pas seulement à vous. Sans effet si le comptage est désactivé.')
-        . $opt('auto_check', 'Contrôle des liens en arrière-plan', 'Quelques liens sont vérifiés quand vous êtes connecté.')
-        . $opt('update_check', 'Me prévenir des mises à jour', 'Le site interroge GitHub une fois par jour. Rien n’est installé automatiquement.')
-        . $opt('noindex', 'Site de test', 'Demande aux moteurs de recherche de ne pas l’indexer.')
+        . '<section class="card form"><h2>' . t('settings.options') . '</h2>'
+        . $opt('default_private', t('settings.opt_default_private'), t('settings.opt_default_private_h'))
+        . $opt('links_new_tab', t('settings.opt_new_tab'), t('settings.opt_new_tab_h'))
+        . $opt('count_hits', t('settings.opt_count_hits'), t('settings.opt_count_hits_h'))
+        . $opt('public_hits', t('settings.opt_public_hits'), t('settings.opt_public_hits_h'))
+        . $opt('auto_check', t('settings.opt_auto_check'), t('settings.opt_auto_check_h'))
+        . $opt('update_check', t('settings.opt_update_check'), t('settings.opt_update_check_h'))
+        . $opt('noindex', t('settings.opt_noindex'), t('settings.opt_noindex_h'))
         . '</section>'
-        . '<section class="card form wide"><h2>Apparence</h2><p class="hint">Couleur d’accent : liens, boutons, tags. Une pour le thème clair, une pour le sombre.</p>'
-        . '<div class="colors"><label>Thème clair<input type="color" name="accent_light" value="' . e(($c['accent_light'] ?? '') ?: '#0b6e4f') . '"></label>'
-        . '<label>Thème sombre<input type="color" name="accent_dark" value="' . e(($c['accent_dark'] ?? '') ?: '#5fc9a0') . '"></label>'
-        . '<label class="opt"><input type="checkbox" name="accent_reset" value="1"><span>Revenir aux couleurs d’origine</span></label></div></section>'
-        . '<section class="card form wide"><h2>Identifiant et mot de passe</h2><p class="hint">Laissez les champs « nouveau mot de passe » vides pour ne rien changer.</p>'
+        . '<section class="card form wide"><h2>' . t('settings.appearance') . '</h2><p class="hint">' . t('settings.appearance_hint') . '</p>'
+        . '<div class="colors"><label>' . t('settings.accent_light') . '<input type="color" name="accent_light" value="' . e(($c['accent_light'] ?? '') ?: '#0b6e4f') . '"></label>'
+        . '<label>' . t('settings.accent_dark') . '<input type="color" name="accent_dark" value="' . e(($c['accent_dark'] ?? '') ?: '#5fc9a0') . '"></label>'
+        . '<label class="opt"><input type="checkbox" name="accent_reset" value="1"><span>' . t('settings.accent_reset') . '</span></label></div></section>'
+        . '<section class="card form wide"><h2>' . t('settings.credentials') . '</h2><p class="hint">' . t('settings.credentials_hint') . '</p>'
         . '<div class="cols">'
-        . '<label>Identifiant<input type="text" name="username" value="' . e((string) $c['username']) . '" autocomplete="username"></label>'
-        . '<label>Mot de passe actuel <small>requis pour changer l’un ou l’autre</small><input type="password" name="current" autocomplete="current-password"></label>'
-        . '<label>Nouveau mot de passe <small>12 caractères minimum</small><input type="password" name="password" autocomplete="new-password"></label>'
-        . '<label>Confirmez le nouveau mot de passe<input type="password" name="password2" autocomplete="new-password"></label>'
+        . '<label>' . t('login.user') . '<input type="text" name="username" value="' . e((string) $c['username']) . '" autocomplete="username"></label>'
+        . '<label>' . t('settings.current_pw') . ' <small>' . t('settings.current_pw_h') . '</small><input type="password" name="current" autocomplete="current-password"></label>'
+        . '<label>' . t('settings.new_pw') . ' <small>' . t('settings.new_pw_h') . '</small><input type="password" name="password" autocomplete="new-password"></label>'
+        . '<label>' . t('settings.confirm_pw') . '<input type="password" name="password2" autocomplete="new-password"></label>'
         . '</div></section></div>'
-        . '<p class="actions"><button class="primary">Enregistrer les réglages</button></p></form>';
-    echo layout('Réglages', $h, ['noindex' => true]);
+        . '<p class="actions"><button class="primary">' . t('settings.save_btn') . '</button></p></form>';
+    echo layout(t('tab.settings'), $h, ['noindex' => true]);
 }
 
 /* ---------- avis de mise à jour (information seulement : rien n'est jamais téléchargé ni installé) ---------- */
@@ -765,7 +772,7 @@ function update_check_run(): string
 {
     meta_set('update_checked_at', (string) time());
     if (!function_exists('curl_init')) {
-        return 'Vérification impossible : extension PHP « curl » absente.';
+        return t('update.check_no_curl');
     }
     $ch = curl_init(update_api_url());
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 3, CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_FOLLOWLOCATION => false,
@@ -775,15 +782,15 @@ function update_check_run(): string
     $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     curl_close($ch);
     if ($out === false || $code === 0) {
-        return 'Vérification impossible : GitHub n’a pas répondu.';
+        return t('update.check_no_response');
     }
     if ($code === 404) {
-        return 'Aucune version publiée pour le moment.';
+        return t('update.check_none');
     }
     $j = json_decode((string) $out, true);
     $tag = is_array($j) ? ltrim((string) ($j['tag_name'] ?? ''), 'vV') : '';
     if ($code !== 200 || !preg_match('/^\d+(\.\d+){1,3}$/', $tag)) { // on n'enregistre qu'un numéro de version bien formé
-        return 'Vérification impossible : réponse inattendue de GitHub.';
+        return t('update.check_bad_response');
     }
     $url = (string) ($j['html_url'] ?? '');
     if (!str_starts_with($url, 'https://github.com/' . UPDATE_REPO . '/')) { // jamais de lien vers ailleurs que le dépôt officiel
@@ -792,8 +799,8 @@ function update_check_run(): string
     meta_set('update_version', $tag);
     meta_set('update_url', $url);
     return version_compare($tag, APP_VERSION, '>')
-        ? 'La version ' . $tag . ' est disponible (vous utilisez la ' . APP_VERSION . ').'
-        : 'Shaarlite est à jour (version ' . APP_VERSION . ').';
+        ? t('update.check_available', ['tag' => $tag, 'ver' => APP_VERSION])
+        : t('update.check_uptodate', ['ver' => APP_VERSION]);
 }
 
 /** Une vérification par jour au plus, quand l'administrateur est connecté. */
@@ -817,13 +824,13 @@ function run_check_now(int $limit, int $budget): string
     @set_time_limit($budget + 30);
     $links = links_to_check($limit, 30);
     if (!$links) {
-        return 'Aucun lien à contrôler pour le moment.';
+        return t('check.none_now');
     }
     $n = 0;
     check_links($links, 10, false, function () use (&$n) {
         $n++;
     }, time() + $budget, 10);
-    return $n . ' liens contrôlés. ' . (int) q('SELECT COUNT(*) FROM links WHERE flagged=1')->fetchColumn() . ' à vérifier au total.';
+    return t('check.ran', ['n' => $n, 'total' => (int) q('SELECT COUNT(*) FROM links WHERE flagged=1')->fetchColumn()]);
 }
 
 function can_finish_response(): bool

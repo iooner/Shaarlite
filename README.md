@@ -17,7 +17,7 @@ your links, tags and permalinks carry over as they are, and nothing already inde
 - **Careful**: dead-link checking, archive.org copies, a security check at install.
 - **Yours**: your data lives in one file you can back up or take with you.
 
-> The interface is in French for now.
+> The interface ships in French and English; more languages can be added (see Translations).
 
 ## Why start from scratch?
 
@@ -100,6 +100,10 @@ A few things can be changed in **Settings**, once signed in:
 - **Click counter**: outgoing clicks are counted per link and shown to the administrator only; on by default, can be turned off.
 
 In the add and edit forms, the tag field shows each tag as a removable bubble.
+
+## Translations
+
+The interface ships in French and English; the admin picks the language in the settings. Each language is one JSON file in `app/lang/`, with French as the reference. Adding a language is just copying `fr.json`, translating the values and opening a pull request — it then appears in the settings on its own. See `app/lang/README.md`; `php bin/lang.php` checks a file for missing or unknown keys.
 
 ## Updates
 

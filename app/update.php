@@ -55,7 +55,7 @@ function update_http_get(string $url, int $max, array $headers = []): string
         $isTest = $test !== null && str_starts_with($url, $test . '/');
         $okHost = $host === 'github.com' || $host === 'api.github.com' || str_ends_with($host, '.githubusercontent.com');
         if (!$isTest && (($p['scheme'] ?? '') !== 'https' || !$okHost)) {
-            throw new RuntimeException('adresse de téléchargement refusée (' . ($host ?: '?') . ').');
+            throw new RuntimeException(t('upd.err_host', ['host' => $host ?: '?']));
         }
         $body = '';
         $ch = curl_init($url);
@@ -81,7 +81,7 @@ function update_http_get(string $url, int $max, array $headers = []): string
             throw new RuntimeException('fichier trop volumineux.');
         }
         if ($code !== 200 || $err !== 0) {
-            throw new RuntimeException('GitHub a répondu ' . ($code ?: 'une erreur réseau') . '.');
+            throw new RuntimeException(t('upd.err_github', ['code' => $code ?: t('upd.network_error')]));
         }
         return $body;
     }
@@ -95,7 +95,7 @@ function update_release(): array
     $tag = is_array($j) ? (string) ($j['tag_name'] ?? '') : '';
     $version = ltrim($tag, 'vV');
     if (!preg_match('/^\d+(\.\d+){1,3}$/', $version) || !preg_match('/^[vV]?[\d.]+$/', $tag)) {
-        throw new RuntimeException('numéro de version illisible dans la release.');
+        throw new RuntimeException(t('upd.err_version'));
     }
     $prefix = (update_test_base() ?? 'https://github.com/' . UPDATE_REPO . '/releases/download') . '/';
     foreach (is_array($j['assets'] ?? null) ? $j['assets'] : [] as $a) {
@@ -152,13 +152,13 @@ function update_plan(ZipArchive $zip, string $version): array
         $plan[$rel] = $i;
     }
     if ($total > UPDATE_MAX_UNPACKED) {
-        throw new RuntimeException('archive anormale (trop volumineuse une fois décompressée).');
+        throw new RuntimeException(t('upd.err_toobig'));
     }
     if (!isset($plan['index.php'], $plan['app/lib.php'])) {
-        throw new RuntimeException('archive incomplète.');
+        throw new RuntimeException(t('upd.err_incomplete'));
     }
     if (!str_contains((string) $zip->getFromIndex($plan['app/lib.php']), "const APP_VERSION = '" . $version . "';")) {
-        throw new RuntimeException('le contenu de l’archive ne correspond pas à la version ' . $version . '.');
+        throw new RuntimeException(t('upd.err_mismatch', ['version' => $version]));
     }
     return $plan;
 }
@@ -169,7 +169,7 @@ function update_backup(array $plan): string
     $base = data_dir() . '/backup';
     $dir = $base . '/' . APP_VERSION . '-' . date('Ymd-His');
     if (!is_dir($dir . '/code') && !mkdir($dir . '/code', 0700, true)) {
-        throw new RuntimeException('impossible de créer le dossier de sauvegarde.');
+        throw new RuntimeException(t('upd.err_backup'));
     }
     if (!is_file($base . '/.htaccess')) {
         @file_put_contents($base . '/.htaccess', "Require all denied\n");
@@ -213,20 +213,20 @@ function update_rmdir(string $dir): void
 function update_install(): string
 {
     if ($b = update_blockers()) {
-        throw new RuntimeException('mise à jour en un clic impossible ici : ' . implode(', ', $b) . '.');
+        throw new RuntimeException(t('upd.err_unavailable', ['reasons' => implode(', ', $b)]));
     }
     $lock = fopen(data_dir() . '/update.lock', 'c');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
-        throw new RuntimeException('une mise à jour est déjà en cours.');
+        throw new RuntimeException(t('upd.err_inprogress'));
     }
     @set_time_limit(180);
     $rel = update_release();
     if (!version_compare($rel['version'], APP_VERSION, '>')) {
-        throw new RuntimeException('aucune version plus récente que la ' . APP_VERSION . ' n’est publiée.');
+        throw new RuntimeException(t('upd.err_nonewer', ['ver' => APP_VERSION]));
     }
     $bin = update_http_get($rel['zip'], UPDATE_MAX_ZIP);
     if ($rel['sha256'] !== null && !hash_equals($rel['sha256'], hash('sha256', $bin))) {
-        throw new RuntimeException('l’archive téléchargée ne correspond pas à l’empreinte annoncée par GitHub.');
+        throw new RuntimeException(t('upd.err_digest'));
     }
     $tmp = data_dir() . '/update-' . bin2hex(random_bytes(6)) . '.zip';
     file_put_contents($tmp, $bin);
@@ -249,13 +249,13 @@ function update_install(): string
             foreach ($plan as $r => $i) {
                 $t = ROOT . '/' . $r;
                 if (!is_dir(dirname($t)) && !mkdir(dirname($t), 0755, true)) {
-                    throw new RuntimeException('création du dossier de « ' . $r . ' » impossible.');
+                    throw new RuntimeException(t('upd.err_mkdir', ['file' => $r]));
                 }
                 $data = $zip->getFromIndex($i);
                 $part = $t . '.maj-' . bin2hex(random_bytes(4));
                 if ($data === false || file_put_contents($part, $data) === false || !rename($part, $t)) {
                     @unlink($part);
-                    throw new RuntimeException('écriture de « ' . $r . ' » impossible.');
+                    throw new RuntimeException(t('upd.err_write', ['file' => $r]));
                 }
                 $done[] = $r;
             }
@@ -263,7 +263,7 @@ function update_install(): string
             foreach ($done as $r) {
                 is_file($backup . '/code/' . $r) ? @copy($backup . '/code/' . $r, ROOT . '/' . $r) : @unlink(ROOT . '/' . $r);
             }
-            throw new RuntimeException($ex->getMessage() . ' Les fichiers d’origine ont été remis en place.');
+            throw new RuntimeException($ex->getMessage() . t('upd.err_rolled_back'));
         }
     } finally {
         $zip->close();
@@ -274,6 +274,5 @@ function update_install(): string
     }
     meta_set('update_version', $rel['version']);
     meta_set('updated_from', APP_VERSION);
-    return 'Shaarlite ' . $rel['version'] . ' est installé (' . count($plan) . ' fichiers). Sauvegarde de la version ' . APP_VERSION
-        . ' et de vos données dans data/backup/' . basename($backup) . '.';
+    return t('upd.installed', ['version' => $rel['version'], 'files' => count($plan), 'from' => APP_VERSION, 'backup' => basename($backup)]);
 }
