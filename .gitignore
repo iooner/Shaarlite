@@ -1,0 +1,6 @@
+# Données de l'installation : ne jamais les publier (mot de passe haché, liens privés, sessions)
+/data/*
+!/data/.htaccess
+!/data/index.html
+/data-path.php
+.DS_Store

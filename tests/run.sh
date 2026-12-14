@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Tests de non-régression et de sécurité de Shaarlite.
+# Usage : bash tests/run.sh      (demande php >= 8.1 avec pdo_sqlite, et curl)
+# Le script copie le projet dans un dossier temporaire, l'installe, l'attaque, puis nettoie. Rien n'est modifié ici.
+set -u
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"; PORT="${PORT:-8765}"; B="http://localhost:$PORT"; J="$TMP/admin.jar"; PASS='un-mot-de-passe-de-test'
+ok=0; ko=0
+cleanup() { [ -n "${PID:-}" ] && kill "$PID" 2>/dev/null; rm -rf "$TMP"; }
+trap cleanup EXIT
+t() { # t "intitulé" attendu obtenu
+    if [ "$2" = "$3" ]; then ok=$((ok+1)); else ko=$((ko+1)); echo "ÉCHEC  $1 : attendu « $2 », obtenu « $3 »"; fi
+}
+has() { # has "intitulé" motif texte   |   hasnt : le motif doit être absent
+    if printf '%s' "$3" | grep -q -- "$2"; then ok=$((ok+1)); else ko=$((ko+1)); echo "ÉCHEC  $1 : « $2 » introuvable"; fi
+}
+hasnt() {
+    if printf '%s' "$3" | grep -q -- "$2"; then ko=$((ko+1)); echo "ÉCHEC  $1 : « $2 » présent"; else ok=$((ok+1)); fi
+}
+anon() { curl -s --noproxy '*' "$@"; }
+adm() { curl -s --noproxy '*' -b "$J" -c "$J" "$@"; }
+code() { "$@" -o /dev/null -w '%{http_code}'; }
+tok() { grep -o 'name="csrf" value="[^"]*"' | head -1 | cut -d'"' -f4; }
+sessions() { ls "$TMP/site/data/sessions" 2>/dev/null | grep -c '^sess_'; }
+sql() { (cd "$TMP/site" && php -r 'require "app/lib.php"; cfg("title"); $r=q($argv[1])->fetchColumn(); echo $r===false?"":$r;' "$1"); }
+
+mkdir "$TMP/site" && cp -R "$SRC"/. "$TMP/site"/ && cd "$TMP/site" || exit 1
+rm -rf .git data/config.php data/*.db* data/sessions data/import data-path.php
+PHP_CLI_SERVER_WORKERS=3 php -S "localhost:$PORT" index.php >"$TMP/server.log" 2>&1 & PID=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do anon -o /dev/null "$B/" && break; sleep 0.3; done
+
+# ---------- avant l'installation ----------
+t "tout renvoie vers /install" 302 "$(code anon "$B/")"
+H="$(anon -D- -o /dev/null "$B/install")"
+has "install : script-src autorisé (thème)" "script-src 'self'" "$H"
+t "install : mot de passe trop court refusé" 0 "$(anon -o /dev/null -d 'title=T&username=moi&password=court&password2=court&base_url='"$B"'&timezone=UTC' "$B/install"; [ -f data/config.php ] && echo 1 || echo 0)"
+adm -o /dev/null -d "title=Test&username=moi&password=$PASS&password2=$PASS&base_url=$B&timezone=Europe/Brussels" "$B/install"
+t "installation faite" 1 "$([ -f data/config.php ] && echo 1 || echo 0)"
+t "config.php en 600" 600 "$(stat -c %a data/config.php 2>/dev/null || stat -f %Lp data/config.php)"
+t "seconde installation refusée" 403 "$(code anon -d "title=X&username=pirate&password=$PASS&password2=$PASS&base_url=$B&timezone=UTC" "$B/install")"
+has "identifiant inchangé après tentative" "'moi'" "$(cat data/config.php)"
+
+# ---------- contenu ----------
+T="$(adm "$B/admin/tools" | tok)"
+add() { adm -o /dev/null -w '%{http_code}' -d "csrf=$T" --data-urlencode "url=$1" --data-urlencode "title=$2" --data-urlencode "description=${4:-}" -d "tags=$3" ${5:+-d private=1} "$B/admin/shaare"; }
+t "ajout d'un lien public" 303 "$(add 'https://example.org/public' 'Lien public' 'alpha beta')"
+t "ajout d'un lien privé" 303 "$(add 'https://example.org/secret' 'TITRESECRET' 'tagsecret' 'DESCSECRETE' 1)"
+t "URL avec apostrophe acceptée" 303 "$(add "https://fr.wikipedia.org/wiki/L'Étranger" 'Apostrophe' 'livre')"
+add 'https://example.org/a b' 'Espace' '' >/dev/null
+t "URL avec espace : encodée" 1 "$(sql "SELECT COUNT(*) FROM links WHERE url='https://example.org/a%20b'")"
+t "javascript: refusé" 422 "$(add 'javascript:alert(1)' 'x' '')"
+t "data: refusé" 422 "$(add 'data:text/html,<script>alert(1)</script>' 'x' '')"
+t "URL avec chevrons refusée" 422 "$(add 'https://example.org/<script>' 'x' '')"
+add 'https://example.org/xss' '<script>alert(1)</script><img src=x onerror=alert(2)>' 'x"onmouseover=alert(3)' '<script>alert(4)</script> "><svg onload=alert(5)> https://ok.example/?a=1&b=2' >/dev/null
+PRIV="$(sql "SELECT shorturl FROM links WHERE private=1 LIMIT 1")"; PUB="$(sql "SELECT shorturl FROM links WHERE title='Lien public'")"
+
+# ---------- confidentialité des liens privés ----------
+for p in / "/?searchterm=TITRESECRET" "/?searchterm=DESCSECRETE" "/?searchtags=tagsecret" "/?visibility=private" "/?notes=1&visibility=private" "/?check=unchecked" "/?flagged=1" /tags/cloud /feed/atom /feed/rss "/feed/atom?nb=all" "/feed/rss?searchterm=TITRESECRET" /sitemap.xml; do
+    R="$(anon "$B$p")"
+    # (le mot cherché est réaffiché dans la page : on vérifie donc l'adresse, le permalien et le compte de résultats)
+    hasnt "privé invisible sur $p" 'example.org/secret\|shaare/'"$PRIV"'\|>TITRESECRET<\|>DESCSECRETE<' "$R"
+    case "$p" in
+        '/?search'*) has "recherche d'un privé : 0 résultat sur $p" '0 résultat' "$R";;
+        /feed/*search*) hasnt "flux filtré sur un privé : vide ($p)" '<entry>\|<item>' "$R";;
+        /tags/cloud) hasnt "tag privé absent du nuage" 'tagsecret' "$R";;
+    esac
+done
+t "permalien privé : 404 pour un visiteur" 404 "$(code anon "$B/shaare/$PRIV")"
+t "ancien permalien privé /?hash : 404 au bout" 404 "$(code anon -L "$B/?$PRIV")"
+t "permalien privé : 200 pour l'admin" 200 "$(code adm "$B/shaare/$PRIV")"
+t "permalien public : 200" 200 "$(code anon "$B/shaare/$PUB")"
+t "ancien permalien /?hash : 301" 301 "$(code anon "$B/?$PUB")"
+
+# ---------- pages d'administration fermées aux visiteurs ----------
+for p in /admin/tools /admin/settings /admin/security /admin/welcome /admin/shaare /admin/shaare/1 /admin/export "/admin/export?format=json"; do
+    t "GET $p sans session : redirigé vers la connexion" 303 "$(code anon "$B$p")"
+done
+AT="$(anon "$B/login" | tok)"
+for p in /admin/shaare /admin/shaare/delete /admin/check /admin/import /admin/settings /admin/check/run /admin/update/check; do
+    t "POST $p sans session (jeton visiteur valide)" 303 "$(code anon -d "csrf=$AT&id=1&confirm=1&do=ignore&title=x&url=https://evil.example/" "$B$p")"
+done
+t "aucun lien créé ni supprimé par un visiteur" 5 "$(sql 'SELECT COUNT(*) FROM links')"
+
+# ---------- CSRF et origine ----------
+t "POST sans jeton" 403 "$(code adm -d 'title=x' "$B/admin/shaare")"
+t "POST avec faux jeton" 403 "$(code adm -d 'csrf=0000&title=x' "$B/admin/shaare")"
+t "admin : jeton visiteur refusé" 403 "$(code adm -d "csrf=$AT&title=x" "$B/admin/shaare")"
+t "origine étrangère refusée" 403 "$(code adm -H 'Origin: https://evil.example' -d "csrf=$T&title=x" "$B/admin/shaare")"
+t "jeton visiteur falsifié" 403 "$(code anon -d "csrf=$(date +%s).$(printf '0%.0s' $(seq 64))&login=moi&password=x" "$B/login")"
+t "jeton visiteur périmé" 403 "$(code anon -d "csrf=1000000000.$(printf 'a%.0s' $(seq 64))&login=moi&password=x" "$B/login")"
+t "suppression sans confirmation" 400 "$(code adm -d "csrf=$T&id=1" "$B/admin/shaare/delete")"
+t "méthode PUT refusée" 405 "$(code anon -X PUT "$B/")"
+
+# ---------- XSS ----------
+R="$(anon "$B/")$(anon "$B/?searchterm=%3Cscript%3Ealert(9)%3C/script%3E")$(anon "$B/?searchtags=%22%3E%3Cscript%3E")$(anon "$B/login?r=%22%3E%3Cscript%3Ealert(8)%3C/script%3E")$(anon "$B/tags/cloud")"
+hasnt "aucune balise script injectée" '<script>alert\|<img src=x\|<svg onload' "$R"
+hasnt "aucun attribut injecté" '"onmouseover=\|" onerror=' "$R"
+has "lien dans la description : esperluette échappée" 'href="https://ok.example/?a=1&amp;b=2"' "$R"
+F="$(anon "$B/feed/atom")"
+t "flux Atom bien formé" 0 "$(printf '%s' "$F" | php -r '$d=new DOMDocument; echo @$d->loadXML(stream_get_contents(STDIN))?0:1;')"
+t "flux RSS bien formé" 0 "$(anon "$B/feed/rss" | php -r '$d=new DOMDocument; echo @$d->loadXML(stream_get_contents(STDIN))?0:1;')"
+t "sitemap bien formé" 0 "$(anon "$B/sitemap.xml" | php -r '$d=new DOMDocument; echo @$d->loadXML(stream_get_contents(STDIN))?0:1;')"
+
+# ---------- en-têtes ----------
+H="$(anon -D- -o /dev/null "$B/")"
+has "CSP stricte" "default-src 'none'" "$H"; hasnt "CSP sans unsafe-inline" "unsafe-inline" "$H"
+has "X-Frame-Options" "X-Frame-Options: DENY" "$H"; has "nosniff" "X-Content-Type-Options: nosniff" "$H"
+has "Referrer-Policy" "Referrer-Policy: no-referrer" "$H"; hasnt "pas de cookie pour un visiteur" "Set-Cookie" "$H"
+has "pages admin non mises en cache" "no-store" "$(adm -D- -o /dev/null "$B/admin/tools")"
+E1="$(printf '%s' "$H" | grep -i '^etag:' | cut -d' ' -f2 | tr -d '\r')"
+t "ETag : 304 si inchangé" 304 "$(code anon -H "If-None-Match: $E1" "$B/")"
+has "adresse du CSS liée au contenu du fichier" 'style.css?v=[0-9.]*-[0-9a-f]\{6,\}' "$(anon "$B/")"
+
+# ---------- fichiers jamais servis ----------
+for p in /data/config.php /data/ /app/lib.php /bin/setup.php /tests/run.sh /README.md /LICENSE /.gitignore /.htaccess /.git/config /data-path.php "/data/$(ls data | grep '\.db$' | head -1)"; do
+    R="$(anon -w '\n%{http_code}' "$B$p")"
+    t "$p : 404" 404 "$(printf '%s' "$R" | tail -1)"; hasnt "$p : aucun contenu sensible" 'password_hash\|SQLite format\|declare(strict' "$R"
+done
+has ".htaccess : dossiers bloqués" 'app|data|bin|tests' "$(cat .htaccess)"; has ".htaccess : fichiers cachés bloqués" 'well-known' "$(cat .htaccess)"
+
+# ---------- redirections ----------
+for r in '//evil.example' 'https://evil.example' '/\evil.example' '%2F%2Fevil.example'; do
+    L="$(adm -D- -o /dev/null "$B/login?r=$r" | grep -i '^location:' | tr -d '\r')"
+    hasnt "pas de redirection ouverte ($r)" 'evil' "$L"
+done
+
+# ---------- robustesse ----------
+for p in '/?check[]=x' '/?searchterm[]=x' '/?searchtags[]=x' '/?page[]=2' '/?visibility[]=private' '/?do[]=rss' '/feed/atom?nb[]=1' '/?page=999999999999999999999' '/?searchterm=%22%20OR%20NEAR(%20*' "/?searchterm=%27%3B%20DROP%20TABLE%20links%3B--" '/?searchtags=%00' '/shaare/..%2F..%2Fdata%2Fconfig.php' '/admin/shaare?post[]=x'; do
+    c="$(code adm -g "$B$p")"; [ "$c" = 500 ] && { ko=$((ko+1)); echo "ÉCHEC  erreur 500 sur $p"; } || ok=$((ok+1))
+done
+t "table links intacte après tentatives d'injection" 5 "$(sql 'SELECT COUNT(*) FROM links')"
+t "import : fichier PHP exécutable refusé" 5 "$(printf '<?php system("id"); /* x */ ?>' > "$TMP/evil.php"; adm -o /dev/null -F "csrf=$T" -F "file=@$TMP/evil.php" "$B/admin/import"; sql 'SELECT COUNT(*) FROM links')"
+t "import : objet sérialisé piégé sans effet" 5 "$(php -r 'echo "<?php /* ".base64_encode(gzdeflate(serialize(new ArrayObject([1]))))." */ ?>";' > "$TMP/obj.php"; adm -o /dev/null -F "csrf=$T" -F "file=@$TMP/obj.php" "$B/admin/import"; sql 'SELECT COUNT(*) FROM links')"
+t "import : chemin hors de data/import ignoré" 5 "$(adm -o /dev/null -d "csrf=$T" --data-urlencode 'server_file=../config.php' "$B/admin/import"; sql 'SELECT COUNT(*) FROM links')"
+
+# ---------- sessions ----------
+N0="$(sessions)"
+for i in 1 2 3 4 5 6 7 8 9 10; do anon -o /dev/null "$B/login"; anon -o /dev/null -b 'sid=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' "$B/"; anon -o /dev/null -b 'sid=../../config' "$B/admin/tools"; done
+t "aucun fichier de session créé par des visiteurs" "$N0" "$(sessions)"
+t "cookie de session inventé : pas admin" 303 "$(code anon -b 'sid=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' "$B/admin/tools")"
+has "cookie de session HttpOnly et SameSite" 'HttpOnly; SameSite=Lax' "$(grep -c . "$J" >/dev/null; anon -D- -o /dev/null -d "csrf=$(anon "$B/login" | tok)&login=moi&password=$PASS" "$B/login")"
+
+# ---------- connexion ----------
+login() { anon -o /dev/null -w '%{http_code}' ${3:+-b "$3" -c "$3"} -d "csrf=$(anon "$B/login" | tok)&login=$1" --data-urlencode "password=$2" "$B/login"; }
+sql "DELETE FROM login_fail" >/dev/null
+t "mauvais mot de passe" 401 "$(login moi faux)"
+t "mauvais identifiant" 401 "$(login admin "$PASS")"
+for i in 1 2 3; do login moi faux >/dev/null; done
+t "6e tentative de la même adresse : bloquée" 429 "$(login moi faux)"
+t "adresse bloquée : même le bon mot de passe attend" 429 "$(login moi "$PASS")"
+sql "DELETE FROM login_fail" >/dev/null
+D="$TMP/dev.jar"; t "connexion réussie" 303 "$(login moi "$PASS" "$D")"
+has "navigateur mémorisé après connexion" 'dev' "$(cat "$D")"
+(cd "$TMP/site" && php -r 'require "app/lib.php"; cfg("title"); for($i=0;$i<40;$i++) q("INSERT INTO login_fail(ip,ts) VALUES(?,?)",["203.0.113.".$i,time()]);')
+t "attaque en cours : navigateur inconnu refusé" 429 "$(login moi "$PASS")"
+grep -v 'sid' "$D" > "$TMP/dev-only.jar"
+t "attaque en cours : le propriétaire entre quand même" 303 "$(login moi "$PASS" "$TMP/dev-only.jar")"
+t "cookie de navigateur inventé : refusé" 429 "$(anon -o /dev/null -w '%{http_code}' -b "dev=$(printf 'a%.0s' $(seq 64))" -d "csrf=$(anon "$B/login" | tok)&login=moi&password=$PASS" "$B/login")"
+sql "DELETE FROM login_fail" >/dev/null
+
+# ---------- mot de passe ----------
+S="$(adm "$B/admin/settings" | tok)"
+set_pw() { adm -d "csrf=$S&title=Test&base_url=$B&timezone=Europe/Brussels&per_page=20&username=moi" --data-urlencode "current=$1" --data-urlencode "password=$2" --data-urlencode "password2=$2" "$B/admin/settings"; }
+has "changement refusé sans le mot de passe actuel" 'actuel incorrect' "$(set_pw faux 'nouveau-mot-de-passe-1')"
+has "changement refusé si trop court" 'au moins 12' "$(set_pw "$PASS" court)"
+has "changement accepté" 'enregistr' "$(set_pw "$PASS" 'nouveau-mot-de-passe-1')"
+t "autre session fermée après changement" 303 "$(code anon -b "$D" "$B/admin/tools")"
+t "ancien mot de passe refusé" 401 "$(login moi "$PASS")"
+t "nouveau mot de passe accepté" 303 "$(login moi 'nouveau-mot-de-passe-1')"
+has "adresse du site : caractères dangereux refusés" 'invalide' "$(adm -d "csrf=$(adm "$B/admin/settings" | tok)&title=T&timezone=UTC&per_page=20" --data-urlencode "base_url=$B/x');alert(1);//" "$B/admin/settings")"
+
+# ---------- déconnexion ----------
+t "déconnexion" 303 "$(code adm -d "csrf=$(adm "$B/admin/tools" | tok)" "$B/admin/logout")"
+t "session détruite" 303 "$(code adm "$B/admin/tools")"
+
+# ---------- sous-dossier ----------
+t "préfixe de sous-dossier exact" "/liensfoo/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liensfoo/x"; require "app/lib.php"; $GLOBALS["__cfg"]=["base_url"=>"https://ex.org/liens","timezone"=>"UTC"]; echo req_path();')"
+t "préfixe de sous-dossier retiré" "/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liens/x"; require "app/lib.php"; $GLOBALS["__cfg"]=["base_url"=>"https://ex.org/liens","timezone"=>"UTC"]; echo req_path();')"
+
+# ---------- contrôle des liens : pas d'accès au réseau interne ----------
+R="$(php -r 'require "app/lib.php"; require "app/checker.php"; foreach(["127.0.0.1","10.0.0.1","192.168.1.1","172.16.0.1","169.254.169.254","100.64.0.1","0.0.0.0","::1","fe80::1","fc00::1","::ffff:127.0.0.1","::ffff:10.0.0.1","224.0.0.1"] as $ip) if(ip_is_public($ip)) echo "$ip "; foreach(["8.8.8.8","2606:4700:4700::1111"] as $ip) if(!ip_is_public($ip)) echo "!$ip ";')"
+t "adresses internes refusées, publiques acceptées" "" "$R"
+t "nom local refusé" "private" "$(php -r 'require "app/lib.php"; require "app/checker.php"; echo resolve_public("localhost", false)[1];')"
+
+# ---------- journal du serveur ----------
+t "aucune erreur PHP dans le journal" 0 "$(grep -ci 'fatal\|warning\|deprecated\|notice:' "$TMP/server.log")"
+
+echo "$ok réussis, $ko échecs"
+[ "$ko" = 0 ]

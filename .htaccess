@@ -1,0 +1,32 @@
+# Shaarlite : tout se dépose tel quel à la racine du site (ou dans un sous-dossier).
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # le code, les données et les scripts ne sont jamais servis
+  RewriteRule ^(app|data|bin|tests)(/|$) - [F,L]
+  # ni les fichiers cachés (.git, .gitignore, .env...), sauf .well-known utilisé par les certificats
+  RewriteRule (^|/)\.(?!well-known(/|$)) - [F,L]
+  RewriteRule ^data-path\.php$ - [F,L]
+  # tout le reste passe par index.php
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^ index.php [L]
+</IfModule>
+
+# bases, verrous et documentation : jamais téléchargeables
+<FilesMatch "\.(db|db-wal|db-shm|sqlite|lock|tmp|md)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  <FilesMatch "\.(css|js|svg|png)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>

@@ -1,0 +1,250 @@
+<?php
+declare(strict_types=1);
+
+function layout(string $title, string $body, array $o = []): string
+{
+    $admin = is_admin();
+    $site = (string) cfg('title');
+    $full = $title === '' ? $site : $title . ' - ' . $site;
+    $head = '';
+    if (!empty($o['noindex']) || cfg('noindex')) {
+        $head .= '<meta name="robots" content="noindex">';
+    }
+    if (!empty($o['canonical'])) {
+        $head .= '<link rel="canonical" href="' . e($o['canonical']) . '">';
+    }
+    if (!empty($o['desc'])) {
+        $head .= '<meta name="description" content="' . e($o['desc']) . '">';
+    }
+    foreach (['prev', 'next'] as $rel) {
+        if (!empty($o[$rel])) {
+            $head .= '<link rel="' . $rel . '" href="' . e($o[$rel]) . '">';
+        }
+    }
+    $nav = '<a href="' . e(url('/tags/cloud')) . '">Tags</a><a href="' . e(url('/feed/atom')) . '">RSS</a>';
+    if ($admin) {
+        $n = (int) q('SELECT COUNT(*) FROM links WHERE flagged=1')->fetchColumn();
+        $nav .= '<a href="' . e(url('/admin/shaare')) . '">Ajouter</a>'
+            . '<a href="' . e(url('/admin/tools')) . '">Admin' . ($n ? ' <b class="count" title="Liens à vérifier">' . $n . '</b>' : '') . '</a>'
+            . '<form method="post" action="' . e(url('/admin/logout')) . '">' . csrf_field() . '<button class="linklike">Déconnexion</button></form>';
+    } else {
+        $nav .= '<a href="' . e(url('/login')) . '" rel="nofollow">Connexion</a>';
+    }
+    $banner = '';
+    if ($admin && function_exists('update_available') && ($up = update_available()) !== null) {
+        $banner = '<p class="banner">Shaarlite ' . e($up['version']) . ' est disponible, vous utilisez la ' . e(APP_VERSION) . '. '
+            . '<a href="' . e($up['url']) . '" rel="noopener">Voir les nouveautés et télécharger</a></p>';
+    }
+    $search = '<form class="search" method="get" action="' . e(url('/')) . '" role="search">'
+        . '<input type="search" name="searchterm" value="' . e($o['term'] ?? '') . '" placeholder="Rechercher…" aria-label="Rechercher">'
+        . '<button>OK</button></form>';
+    // page épurée (ajout d'un lien, fenêtre du bookmarklet) : ni en-tête ni pied de page
+    $min = !empty($o['minimal']);
+    $header = $min ? '' : '<header class="top"><a class="brand" href="' . e(url('/')) . '">' . e($site) . '</a>' . $search . '<nav>' . $nav . '</nav></header>';
+    $footer = $min ? '' : '<footer class="foot">' . e($site) . ' · <a href="' . e(url('/feed/atom')) . '">Atom</a> · <a href="' . e(url('/feed/rss')) . '">RSS</a>'
+            . '<br>Crafted with ❤️ in 🇧🇪 by <a href="https://iooner.io/" rel="noopener">iooner</a> - '
+            . '<a href="https://github.com/iooner/Shaarlite" rel="noopener">GitHub</a>'
+            . '<br>Librement inspiré de <a href="https://github.com/shaarli/Shaarli" rel="noopener">Shaarli</a>, créé par '
+            . '<a href="https://sebsauvage.net/" rel="noopener">Sébastien Sauvage</a> et '
+            . '<a href="https://github.com/shaarli/Shaarli/graphs/contributors" rel="noopener">ses contributeurs</a>.'
+            . '<br><span class="theme" role="group" aria-label="Thème" hidden><button type="button" value="light">Jour</button>'
+            . '<button type="button" value="dark">Nuit</button><button type="button" value="auto">Système</button></span></footer>';
+    return '<!doctype html><html lang="' . e((string) cfg('lang', 'fr')) . '"><head><meta charset="utf-8">'
+        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        . '<title>' . e($full) . '</title>' . $head
+        . '<link rel="stylesheet" href="' . e(asset_url('/style.css')) . '">'
+        . '<link rel="icon" type="image/svg+xml" href="' . e(asset_url('/logo.svg')) . '">'
+        . '<link rel="icon" type="image/png" sizes="180x180" href="' . e(asset_url('/icon.png')) . '">'
+        . '<link rel="apple-touch-icon" href="' . e(asset_url('/icon.png')) . '">'
+        . '<script src="' . e(asset_url('/theme.js')) . '"></script>'
+        . '<link rel="alternate" type="application/atom+xml" title="' . e($site) . '" href="' . e(url('/feed/atom')) . '">'
+        . '</head><body' . ($min ? ' class="minimal"' : '') . '>' . $header . $banner . '<main>' . $body . '</main>' . $footer . '</body></html>';
+}
+
+function fmt_date(int $ts): string
+{
+    return date('d/m/Y H:i', $ts);
+}
+
+/** Texte brut -> HTML sûr, avec URL cliquables et retours à la ligne. */
+function rich_text(string $s): string
+{
+    $h = e($s);
+    $h = preg_replace_callback('~\bhttps?://(?:(?!&quot;|&#039;|&lt;|&gt;)[^\s<])+~i', function ($m) {
+        $u = rtrim($m[0], '.,;:!?)');
+        return '<a href="' . $u . '" rel="noopener nofollow">' . $u . '</a>' . substr($m[0], strlen($u));
+    }, $h) ?? $h;
+    return nl2br($h, false);
+}
+
+function short_url_label(string $u): string
+{
+    $u = preg_replace('~^https?://(www\.)?~i', '', $u) ?? $u;
+    return mb_strlen($u) > 80 ? mb_substr($u, 0, 79) . '…' : $u;
+}
+
+function archive_url(array $l): string
+{
+    return 'https://web.archive.org/web/' . date('YmdHis', (int) $l['created']) . '/' . $l['url'];
+}
+
+const STATE_LABELS = [
+    'ok' => 'OK', 'dead' => 'introuvable', 'dns' => 'domaine introuvable', 'error' => 'erreur',
+    'soft' => 'redirigé vers l’accueil', 'blocked' => 'robot bloqué', 'skipped' => 'non vérifié',
+];
+
+function render_link(array $l, bool $admin, string $back = '/'): string
+{
+    $isHttp = valid_http_url($l['url']);
+    $tags = '';
+    foreach (array_filter(explode(' ', $l['tags'])) as $t) {
+        $tags .= '<a class="tag" href="' . e(url('/', ['searchtags' => $t])) . '">' . e($t) . '</a>';
+    }
+    $h = '<article class="link' . ($l['private'] ? ' private' : '') . ($admin && $l['flagged'] ? ' flagged' : '') . '">'
+        . '<h2><a href="' . e(link_href($l)) . '" rel="noopener">' . e($l['title']) . '</a></h2>';
+    if ($isHttp) {
+        $h .= '<p class="url">' . e(short_url_label($l['url'])) . '</p>';
+    }
+    if ($l['description'] !== '') {
+        $h .= '<div class="desc">' . rich_text($l['description']) . '</div>';
+    }
+    $h .= '<footer><a class="perma" href="' . e(url('/shaare/' . $l['shorturl'])) . '" title="Permalien">'
+        . '<time datetime="' . e(date('c', (int) $l['created'])) . '">' . e(fmt_date((int) $l['created'])) . '</time></a>';
+    if ($l['private']) {
+        $h .= '<span class="badge">privé</span>';
+    }
+    if ($isHttp) {
+        $h .= '<a href="' . e(archive_url($l)) . '" rel="noopener nofollow">archive</a>';
+    }
+    if ($admin) {
+        $h .= '<a href="' . e(url('/admin/shaare/' . $l['id'])) . '">éditer</a>';
+    }
+    $h .= '<span class="tags">' . $tags . '</span></footer>';
+
+    if ($admin && ($l['flagged'] || $l['check_ignore'] || !in_array($l['check_state'], [null, 'ok'], true))) {
+        $st = STATE_LABELS[$l['check_state']] ?? (string) $l['check_state'];
+        $h .= '<div class="check"><span class="badge ' . ($l['flagged'] ? 'warn' : '') . '">'
+            . ($l['flagged'] ? 'à vérifier' : ($l['check_ignore'] ? 'exclu du contrôle' : 'contrôle')) . '</span> ' . e($st)
+            . ($l['http_status'] ? ' · HTTP ' . (int) $l['http_status'] : '')
+            . ($l['check_info'] ? ' · ' . e($l['check_info']) : '')
+            . ' · ' . (int) $l['fail_count'] . ' échec(s)'
+            . ($l['last_checked'] ? ' · vu le ' . e(fmt_date((int) $l['last_checked'])) : '');
+        if ($l['final_url'] && $l['final_url'] !== $l['url']) {
+            $h .= '<br>→ ' . e(short_url_label($l['final_url']));
+        }
+        $h .= '<form method="post" action="' . e(url('/admin/check')) . '">' . csrf_field()
+            . '<input type="hidden" name="id" value="' . (int) $l['id'] . '">'
+            . '<input type="hidden" name="back" value="' . e($back) . '">'
+            . '<button name="do" value="recheck">Revérifier</button>'
+            . '<button name="do" value="ignore" title="Le lien est bon : ne plus le contrôler">Marquer OK</button>'
+            . '<button name="do" value="archive" title="Remplacer l’URL par la copie archive.org">Utiliser l’archive</button>'
+            . '</form></div>';
+    }
+    return $h . '</article>';
+}
+
+function pager(int $page, int $pages, array $params): string
+{
+    if ($pages <= 1) {
+        return '';
+    }
+    $h = '<nav class="pager">';
+    $h .= $page > 1 ? '<a rel="prev" href="' . e(url('/', $params + ['page' => $page - 1 > 1 ? $page - 1 : null])) . '">← Plus récents</a>' : '<span></span>';
+    $h .= '<span>Page ' . $page . ' / ' . $pages . '</span>';
+    $h .= $page < $pages ? '<a rel="next" href="' . e(url('/', $params + ['page' => $page + 1])) . '">Plus anciens →</a>' : '<span></span>';
+    return $h . '</nav>';
+}
+
+function view_link_form(array $l, ?int $id, string $source, string $notice = ''): string
+{
+    $h = '<h1>' . ($id ? 'Modifier le lien' : 'Ajouter un lien') . '</h1>';
+    if ($notice !== '') {
+        $h .= '<p class="notice">' . e($notice) . '</p>';
+    }
+    $h .= '<form class="form" method="post" action="' . e(url('/admin/shaare')) . '">' . csrf_field()
+        . '<input type="hidden" name="id" value="' . ($id ?? '') . '">'
+        . '<input type="hidden" name="source" value="' . e($source) . '">'
+        . '<label>URL <small>(vide = note)</small><input type="text" name="url" value="' . e($l['url']) . '" inputmode="url" autocomplete="off"></label>'
+        . '<label>Titre<input type="text" name="title" value="' . e($l['title']) . '" maxlength="500"' . ($id ? '' : ' autofocus') . '></label>'
+        . '<label>Description<textarea name="description" rows="7">' . e($l['description']) . '</textarea></label>'
+        . '<label>Tags <small>(séparés par des espaces)</small><input type="text" name="tags" value="' . e($l['tags']) . '" autocapitalize="off" autocomplete="off"></label>'
+        . '<label class="inline"><input type="checkbox" name="private" value="1"' . ($l['private'] ? ' checked' : '') . '> Privé</label>'
+        . '<p><button class="primary">Enregistrer</button> <a href="' . e(url('/')) . '">Annuler</a></p></form>';
+    if ($id) {
+        $h .= '<form class="form danger" method="post" action="' . e(url('/admin/shaare/delete')) . '">' . csrf_field()
+            . '<input type="hidden" name="id" value="' . $id . '">'
+            . '<label class="inline"><input type="checkbox" name="confirm" value="1" required> Je confirme la suppression définitive</label>'
+            . '<p><button>Supprimer</button></p></form>';
+    }
+    return $h;
+}
+
+function view_login(string $r, string $error = ''): string
+{
+    return '<h1>Connexion</h1>' . ($error !== '' ? '<p class="notice">' . e($error) . '</p>' : '')
+        . '<form class="form narrow" method="post" action="' . e(url('/login')) . '">' . csrf_field()
+        . '<input type="hidden" name="r" value="' . e($r) . '">'
+        . '<label>Identifiant<input type="text" name="login" autocomplete="username" required autofocus></label>'
+        . '<label>Mot de passe<input type="password" name="password" autocomplete="current-password" required></label>'
+        . '<label class="inline"><input type="checkbox" name="remember" value="1"> Rester connecté 30 jours</label>'
+        . '<p><button class="primary">Se connecter</button></p></form>';
+}
+
+function netscape_export(array $rows): string
+{
+    $o = "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n"
+        . '<TITLE>' . e((string) cfg('title')) . "</TITLE>\n<H1>" . e((string) cfg('title')) . "</H1>\n<DL><p>\n";
+    foreach ($rows as $l) {
+        $o .= '<DT><A HREF="' . e(abs_link_href($l)) . '" ADD_DATE="' . (int) $l['created'] . '"'
+            . ($l['updated'] ? ' LAST_MODIFIED="' . (int) $l['updated'] . '"' : '')
+            . ' PRIVATE="' . (int) $l['private'] . '" TAGS="' . e(str_replace(' ', ',', $l['tags'])) . '">' . e($l['title']) . "</A>\n";
+        if ($l['description'] !== '') {
+            $o .= '<DD>' . e($l['description']) . "\n";
+        }
+    }
+    return $o . "</DL><p>\n";
+}
+
+function x(?string $s): string
+{
+    // XML 1.0 : on retire les caractères de contrôle interdits
+    return htmlspecialchars(preg_replace('/[^\x09\x0A\x0D\x20-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', '', (string) $s) ?? '', ENT_XML1 | ENT_QUOTES, 'UTF-8');
+}
+
+function feed(string $type, array $rows, string $self): string
+{
+    $site = (string) cfg('title');
+    $upd = $rows ? max(array_map(fn($l) => (int) ($l['updated'] ?: $l['created']), $rows)) : time();
+    $o = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+    if ($type === 'atom') {
+        $o .= '<feed xmlns="http://www.w3.org/2005/Atom"><title>' . x($site) . '</title><id>' . x(abs_url('/')) . '</id>'
+            . '<link href="' . x(abs_url('/')) . '"/><link rel="self" href="' . x($self) . '"/>'
+            . '<updated>' . date(DATE_ATOM, $upd) . '</updated><author><name>' . x($site) . '</name></author>' . "\n";
+        foreach ($rows as $l) {
+            $perma = abs_url('/shaare/' . $l['shorturl']);
+            $o .= '<entry><title>' . x($l['title']) . '</title><link href="' . x(abs_link_href($l)) . '"/><id>' . x($perma) . '</id>'
+                . '<published>' . date(DATE_ATOM, (int) $l['created']) . '</published>'
+                . '<updated>' . date(DATE_ATOM, (int) ($l['updated'] ?: $l['created'])) . '</updated>'
+                . '<content type="html">' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">Permalien</a></p>') . '</content>';
+            foreach (array_filter(explode(' ', $l['tags'])) as $t) {
+                $o .= '<category term="' . x($t) . '"/>';
+            }
+            $o .= "</entry>\n";
+        }
+        return $o . '</feed>';
+    }
+    $o .= '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>' . x($site) . '</title><link>' . x(abs_url('/')) . '</link>'
+        . '<description>' . x($site) . '</description><atom:link rel="self" type="application/rss+xml" href="' . x($self) . '"/>'
+        . '<lastBuildDate>' . date(DATE_RSS, $upd) . '</lastBuildDate>' . "\n";
+    foreach ($rows as $l) {
+        $perma = abs_url('/shaare/' . $l['shorturl']);
+        $o .= '<item><title>' . x($l['title']) . '</title><link>' . x(abs_link_href($l)) . '</link><guid isPermaLink="true">' . x($perma) . '</guid>'
+            . '<pubDate>' . date(DATE_RSS, (int) $l['created']) . '</pubDate>'
+            . '<description>' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">Permalien</a></p>') . '</description>';
+        foreach (array_filter(explode(' ', $l['tags'])) as $t) {
+            $o .= '<category>' . x($t) . '</category>';
+        }
+        $o .= "</item>\n";
+    }
+    return $o . '</channel></rss>';
+}
