@@ -101,6 +101,9 @@ function route(string $m, string $path): void
         $h = '<h1>Tags <small>(' . count($rows) . ')</small></h1><p class="cloud">';
         foreach ($rows as $r) {
             $s = 1 + (int) floor(4 * log((int) $r['n']) / max(1, log($max)));
+            if (!$admin && strcasecmp($r['tag'], AI_TAG) === 0) {
+                continue; // tag marqueur interne
+            }
             $h .= '<a class="s' . $s . '" href="' . e(url('/', ['searchtags' => $r['tag']])) . '">' . e($r['tag']) . '<sup>' . (int) $r['n'] . '</sup></a> ';
         }
         echo layout('Tags', $h . '</p>', ['canonical' => abs_url('/tags/cloud')]);
@@ -205,6 +208,23 @@ function route(string $m, string $path): void
             'tags' => implode(' ', normalize_tags(str_param($_POST, 'tags', 1000))), 'private' => !empty($_POST['private']) ? 1 : 0];
         $source = str_param($_POST, 'source', 20) === 'bookmarklet' ? 'bookmarklet' : '';
         $old = $id ? (get_link($id) ?? fail(404, 'Lien introuvable.')) : null;
+        if (!empty($_POST['suggest'])) { // « Proposer une description » : on lit la page, on préremplit, on n'enregistre rien
+            require_once __DIR__ . '/app/checker.php';
+            $m = valid_http_url($u) ? fetch_page_meta($u) : ['error' => 'Indiquez d’abord une adresse http:// ou https:// valide.'];
+            if (isset($m['error'])) {
+                $msg = 'Pas de proposition : ' . $m['error'];
+            } elseif ($m['desc'] === '') {
+                $msg = 'La page ne fournit pas de description.';
+            } else {
+                $l['description'] = $m['desc'];
+                $msg = 'Description proposée d’après la page. Relisez-la, puis enregistrez.';
+            }
+            if ($l['title'] === '' && ($m['title'] ?? '') !== '') {
+                $l['title'] = $m['title'];
+            }
+            echo layout($id ? 'Modifier' : 'Ajouter', view_link_form($l, $id, $source, $msg), ['noindex' => true, 'minimal' => $id === null]);
+            return;
+        }
         if ($u !== '' && !valid_http_url($u)) {
             http_response_code(422);
             echo layout('Lien', view_link_form($l, $id, $source, 'URL invalide : seules les adresses http:// et https:// sont acceptées.'), ['noindex' => true, 'minimal' => $id === null]);

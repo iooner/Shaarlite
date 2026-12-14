@@ -253,6 +253,38 @@ t "lien supprimé" 0 "$(sql "SELECT COUNT(*) FROM links WHERE id=$DI")"
 t "tags du lien supprimés" 0 "$(sql "SELECT COUNT(*) FROM tags WHERE tag='jetable'")"
 hasnt "retour après suppression : pas de redirection externe" 'evil' "$(adm -D- -o /dev/null -d "csrf=$G&id=999999&confirm=1" --data-urlencode 'back=//evil.example' "$B/admin/shaare/delete" | grep -i '^location:')"
 
+# ---------- pictogramme des liens complétés par une IA ----------
+adm -o /dev/null -d "csrf=$G" --data-urlencode 'url=https://example.org/revu' -d 'title=Revu&tags=ia-review+capteur' "$B/admin/shaare"
+R="$(anon "$B/?searchtags=capteur")"
+hasnt "tag marqueur absent de la liste des tags" '>ia-review<' "$R"
+has "le pictogramme mène aux liens revus" 'class="aimark" href="/?searchtags=ia-review"' "$(adm "$B/?searchtags=capteur")"
+hasnt "pas de pictogramme sur un lien ordinaire" 'aimark' "$(anon "$B/?searchtags=livre")"
+t "filtre par tag marqueur" 1 "$(anon "$B/?searchtags=ia-review" | grep -c '<article')"
+
+hasnt "pictogramme IA caché aux visiteurs" 'aimark' "$R"
+has "pictogramme IA visible une fois connecté" 'class="aimark"' "$(adm "$B/?searchtags=capteur")"
+hasnt "tag marqueur absent du nuage public" 'ia-review' "$(anon "$B/tags/cloud")"
+hasnt "tag marqueur absent des flux" 'ia-review' "$(anon "$B/feed/atom")$(anon "$B/feed/rss")"
+
+# ---------- bouton « Proposer une description » ----------
+has "bouton présent dans le formulaire" 'name="suggest"' "$(adm "$B/admin/shaare")"
+N0="$(sql 'SELECT COUNT(*) FROM links')"
+sug() { adm -d "csrf=$G&suggest=1" --data-urlencode "url=$1" --data-urlencode "description=ma note" -d 'title=' "$B/admin/shaare"; }
+has "adresse interne refusée (localhost)" 'adresse interne' "$(sug "$B/")"
+has "adresse interne refusée (métadonnées cloud)" 'adresse interne' "$(sug 'http://169.254.169.254/latest/meta-data/')"
+has "adresse interne refusée (réseau privé)" 'adresse interne' "$(sug 'http://192.168.1.1/')"
+has "adresse invalide signalée" 'adresse http' "$(sug 'javascript:alert(1)')"
+has "le texte déjà saisi est conservé en cas d'échec" '>ma note</textarea>' "$(sug 'http://10.0.0.1/')"
+t "proposer n'enregistre rien" "$N0" "$(sql 'SELECT COUNT(*) FROM links')"
+t "proposer : réservé à l'admin" 303 "$(code anon -d "csrf=$(anon "$B/login" | tok)&suggest=1&url=https://example.org/" "$B/admin/shaare")"
+t "proposer : jeton exigé" 403 "$(code adm -d 'suggest=1&url=https://example.org/' "$B/admin/shaare")"
+PM() { php -r 'require "app/lib.php"; require "app/checker.php"; $r=parse_page_meta(stream_get_contents(STDIN), $argv[1] ?? ""); echo $r["title"],"|",$r["desc"];' "${1:-}"; }
+t "og:description préférée" "Titre OG|Résumé OG & co" "$(printf '<html><head><title>Titre page</title><meta name="description" content="Résumé meta"><meta property="og:title" content="Titre OG"><meta content="R&eacute;sum&eacute; OG &amp; co" property="og:description"></head>' | PM)"
+t "meta description à défaut" "Titre page|Résumé meta" "$(printf '<title> Titre\n page </title><META NAME="Description" CONTENT="Résumé meta">' | PM)"
+t "page sans description" "T|" "$(printf '<title>T</title><p>texte</p>' | PM)"
+t "balises et scripts neutralisés" "x|alert(1) gras" "$(printf '<title>x</title><meta name="description" content="&lt;script&gt;alert(1)&lt;/script&gt; &lt;b&gt;gras&lt;/b&gt;">' | PM)"
+t "encodage latin-1 converti" "é|café" "$(printf '<title>\xe9</title><meta name="description" content="caf\xe9">' | PM 'text/html; charset=ISO-8859-1')"
+
 # ---------- sous-dossier ----------
 t "préfixe de sous-dossier exact" "/liensfoo/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liensfoo/x"; require "app/lib.php"; echo req_path("/liens");')"
 t "préfixe de sous-dossier retiré" "/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liens/x"; require "app/lib.php"; echo req_path("/liens");')"

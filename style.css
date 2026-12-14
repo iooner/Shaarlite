@@ -68,9 +68,9 @@ body.minimal main{padding-top:1.2rem}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:.7rem .9rem;color:var(--fg);display:block}
 .stat:hover{border-color:var(--acc);text-decoration:none}.stat b{display:block;font-size:1.5rem;line-height:1.2;letter-spacing:-.02em}
 .stat span{color:var(--mut);font-size:.82rem}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(19rem,1fr));gap:.9rem;align-items:start}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(19rem,1fr));gap:.9rem;align-items:stretch}
 .card{background:var(--card);border:1px solid var(--line);border-radius:.7rem;padding:1rem 1.1rem}
-.card.wide{grid-column:1/-1}.card h2{margin:0 0 .6rem;font-size:1rem}.card p{margin:.5rem 0}.card>:last-child{margin-bottom:0}
+.card.wide{grid-column:1/-1}.card h2{margin:0 0 .6rem;font-size:1rem}.card p{margin:.5rem 0;font-size:.92rem}.card p.hint{font-size:.82rem}.card{display:flex;flex-direction:column}.card form.form{display:grid;gap:.7rem;margin:.2rem 0}.card form.form p{margin:0}.card label code{font-size:.85em}.card>:last-child{margin-bottom:0}
 .card.form{display:grid;gap:.8rem;max-width:none}.card.form h2{margin:0}
 .hint{color:var(--mut);font-size:.82rem}.card .btn{margin:0 .4rem .2rem 0}
 .kv{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-size:.86rem;color:var(--mut)}.kv b{color:var(--fg)}
@@ -87,3 +87,5 @@ input.short{max-width:6rem}.actions{margin-top:1rem}
 .redirs{list-style:none;padding:0;margin:.4rem 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.3rem 1rem;font-size:.9rem}.redirs li{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}.redirs form{margin-left:auto}.redirs button{font-size:.8rem;color:var(--mut)}
 .cloud.pick{line-height:2}.cloud.pick sup{color:var(--mut);margin-left:.15rem}.card h2 small{font-weight:400;color:var(--mut)}
 details.del{display:inline;font-size:inherit}details.del summary{display:inline;list-style:none;cursor:pointer;color:var(--mut)}details.del summary::-webkit-details-marker{display:none}details.del summary:hover{color:var(--del)}details.del[open] summary{display:none}details.del[open]::details-content{display:contents}details.del form{display:inline;margin:0}details.del button{color:var(--del);font-weight:700}
+.link{position:relative}.link.ai h2{padding-right:1.8rem}.aimark{position:absolute;top:.7rem;right:.8rem;color:var(--warn);line-height:0;opacity:.85}.aimark:hover{opacity:1}
+.form p.suggest{margin:-.3rem 0 0;display:flex;flex-wrap:wrap;gap:.3rem .6rem;align-items:center}.form p.suggest small{color:var(--mut);font-size:.8rem}

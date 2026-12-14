@@ -206,3 +206,84 @@ function check_links(array $links, int $concurrency, bool $allowPrivate, callabl
     }
     curl_multi_close($mh);
 }
+
+/* ---------- lecture du titre et de la description d'une page (bouton « Proposer une description ») ---------- */
+
+/** Extrait titre et description du début d'une page HTML. $ctype : en-tête Content-Type reçu. */
+function parse_page_meta(string $html, string $ctype = ''): array
+{
+    $cs = '';
+    if (preg_match('~charset=["\']?([\w-]+)~i', $ctype, $m) || preg_match('~<meta[^>]+charset=["\']?([\w-]+)~i', $html, $m)) {
+        $cs = strtoupper($m[1]);
+    }
+    if ($cs !== '' && $cs !== 'UTF-8' && in_array($cs, array_map('strtoupper', mb_list_encodings()), true)) {
+        $html = (string) mb_convert_encoding($html, 'UTF-8', $cs);
+    } elseif (!mb_check_encoding($html, 'UTF-8')) {
+        $html = (string) mb_convert_encoding($html, 'UTF-8', 'ISO-8859-1');
+    }
+    $meta = [];
+    if (preg_match_all('~<meta\b[^>]*>~i', $html, $tags)) {
+        foreach ($tags[0] as $tag) {
+            if (preg_match('~\b(?:name|property)\s*=\s*(["\'])(.*?)\1~is', $tag, $k) && preg_match('~\bcontent\s*=\s*(["\'])(.*?)\1~is', $tag, $v)) {
+                $meta[strtolower(trim($k[2]))] ??= $v[2];
+            }
+        }
+    }
+    $clean = function (?string $s, int $max): string {
+        $s = strip_tags(html_entity_decode((string) $s, ENT_QUOTES | ENT_HTML5, 'UTF-8')); // texte brut : aucune balise ne survit
+        $s = trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+|\s+/u', ' ', $s));
+        return mb_strlen($s) > $max ? rtrim(mb_substr($s, 0, $max - 1)) . '…' : $s;
+    };
+    $title = $meta['og:title'] ?? $meta['twitter:title'] ?? (preg_match('~<title\b[^>]*>(.*?)</title>~is', $html, $t) ? $t[1] : '');
+    return [
+        'title' => $clean($title, 300),
+        'desc' => $clean($meta['og:description'] ?? $meta['description'] ?? $meta['twitter:description'] ?? '', 1000),
+    ];
+}
+
+/**
+ * Va lire le début d'une page pour en tirer titre et description. Mêmes protections que le contrôle des liens :
+ * adresses internes refusées, IP épinglée, redirections suivies à la main et revalidées, taille et durée bornées.
+ * @return array{title:string, desc:string}|array{error:string}
+ */
+function fetch_page_meta(string $url): array
+{
+    if (!function_exists('curl_init')) {
+        return ['error' => 'l’extension PHP « curl » est absente sur ce serveur.'];
+    }
+    for ($hop = 0; $hop < 5; $hop++) {
+        if (!valid_http_url($url)) {
+            return ['error' => 'la page redirige vers une adresse invalide.'];
+        }
+        [$ip, $why] = resolve_public((string) parse_url($url, PHP_URL_HOST), false);
+        if ($ip === null) {
+            return ['error' => $why === 'dns' ? 'domaine introuvable.' : 'adresse interne, non consultée.'];
+        }
+        $body = '';
+        $ch = make_handle(['cur' => $url], $ip, 8);
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($ch, $data) use (&$body) {
+            $body .= $data;
+            return strlen($body) > 400000 ? 0 : strlen($data); // le début de la page suffit
+        });
+        curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $next = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+        $ctype = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+        curl_close($ch);
+        if ($code >= 300 && $code < 400 && $next !== '') {
+            $url = $next;
+            continue;
+        }
+        if ($code === 0) {
+            return ['error' => 'le site n’a pas répondu.'];
+        }
+        if ($code >= 400) {
+            return ['error' => 'le site a répondu ' . $code . ($code === 403 || $code === 429 ? ' (il bloque sans doute les robots).' : '.')];
+        }
+        if ($ctype !== '' && !preg_match('~html|xml~i', $ctype)) {
+            return ['error' => 'ce n’est pas une page web (' . strtok($ctype, ';') . ').'];
+        }
+        return parse_page_meta($body, $ctype);
+    }
+    return ['error' => 'trop de redirections.'];
+}

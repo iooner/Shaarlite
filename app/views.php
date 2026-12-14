@@ -94,14 +94,24 @@ const STATE_LABELS = [
     'soft' => 'redirigé vers l’accueil', 'blocked' => 'robot bloqué', 'skipped' => 'non vérifié',
 ];
 
+/** Tag marqueur : un lien qui le porte a eu sa description ou ses tags complétés par une IA. Affiché comme un pictogramme. */
+const AI_TAG = 'ia-review';
+
 function render_link(array $l, bool $admin, string $back = '/'): string
 {
     $isHttp = valid_http_url($l['url']);
     $tags = '';
+    $ai = false;
     foreach (array_filter(explode(' ', $l['tags'])) as $t) {
+        if (strcasecmp($t, AI_TAG) === 0) {
+            $ai = true; // montré par le pictogramme, pas dans la liste des tags
+            continue;
+        }
         $tags .= '<a class="tag" href="' . e(url('/', ['searchtags' => $t])) . '">' . e($t) . '</a>';
     }
-    $h = '<article class="link' . ($l['private'] ? ' private' : '') . ($admin && $l['flagged'] ? ' flagged' : '') . '">'
+    $h = '<article class="link' . ($l['private'] ? ' private' : '') . ($admin && $l['flagged'] ? ' flagged' : '') . ($ai && $admin ? ' ai' : '') . '">'
+        . ($ai && $admin ? '<a class="aimark" href="' . e(url('/', ['searchtags' => AI_TAG])) . '" title="Description ou tags complétés par une IA" aria-label="Complété par une IA">'
+            . '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 1.5a1.6 1.6 0 0 1 .9 2.9V6H17a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h4.1V4.4A1.6 1.6 0 0 1 12 1.5zM7 8a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H7zm2.2 2.6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm5.6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM9 15.2h6v1.3H9v-1.3zM1.5 11.5h1.6v4H1.5v-4zm19.4 0h1.6v4h-1.6v-4z"/></svg></a>' : '')
         . '<h2><a href="' . e(link_href($l)) . '" rel="noopener">' . e($l['title']) . '</a></h2>';
     if ($isHttp) {
         $h .= '<p class="url">' . e(short_url_label($l['url'])) . '</p>';
@@ -173,6 +183,8 @@ function view_link_form(array $l, ?int $id, string $source, string $notice = '')
         . '<label>URL <small>(vide = note)</small><input type="text" name="url" value="' . e($l['url']) . '" inputmode="url" autocomplete="off"></label>'
         . '<label>Titre<input type="text" name="title" value="' . e($l['title']) . '" maxlength="500"' . ($id ? '' : ' autofocus') . '></label>'
         . '<label>Description<textarea name="description" rows="7">' . e($l['description']) . '</textarea></label>'
+        . '<p class="suggest"><button name="suggest" value="1" formnovalidate title="Lit la page et reprend la description qu’elle fournit">Proposer une description</button>'
+        . ' <small>reprend le résumé fourni par la page ; rien n’est enregistré tant que vous n’avez pas validé</small></p>'
         . '<label>Tags <small>(séparés par des espaces)</small><input type="text" name="tags" value="' . e($l['tags']) . '" autocapitalize="off" autocomplete="off"></label>'
         . '<label class="inline"><input type="checkbox" name="private" value="1"' . ($l['private'] ? ' checked' : '') . '> Privé</label>'
         . '<p><button class="primary">Enregistrer</button> <a href="' . e(url('/')) . '">Annuler</a></p></form>';
@@ -233,7 +245,7 @@ function feed(string $type, array $rows, string $self, bool $permalinks = false)
                 . '<published>' . date(DATE_ATOM, (int) $l['created']) . '</published>'
                 . '<updated>' . date(DATE_ATOM, (int) ($l['updated'] ?: $l['created'])) . '</updated>'
                 . '<content type="html">' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">Permalien</a></p>') . '</content>';
-            foreach (array_filter(explode(' ', $l['tags'])) as $t) {
+            foreach (array_filter(explode(' ', $l['tags']), fn($t) => $t !== '' && strcasecmp($t, AI_TAG) !== 0) as $t) {
                 $o .= '<category term="' . x($t) . '"/>';
             }
             $o .= "</entry>\n";
@@ -248,7 +260,7 @@ function feed(string $type, array $rows, string $self, bool $permalinks = false)
         $o .= '<item><title>' . x($l['title']) . '</title><link>' . x($target($l)) . '</link><guid isPermaLink="true">' . x($perma) . '</guid>'
             . '<pubDate>' . date(DATE_RSS, (int) $l['created']) . '</pubDate>'
             . '<description>' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">Permalien</a></p>') . '</description>';
-        foreach (array_filter(explode(' ', $l['tags'])) as $t) {
+        foreach (array_filter(explode(' ', $l['tags']), fn($t) => $t !== '' && strcasecmp($t, AI_TAG) !== 0) as $t) {
             $o .= '<category>' . x($t) . '</category>';
         }
         $o .= "</item>\n";

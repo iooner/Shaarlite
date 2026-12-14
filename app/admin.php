@@ -385,7 +385,8 @@ function page_tools(string $flash = ''): void
         . '<form class="form" method="post" action="' . e(url('/admin/import')) . '" enctype="multipart/form-data">' . csrf_field()
         . '<input type="file" name="file" aria-label="Fichier à importer">';
     if ($files) {
-        $h .= '<label>ou un fichier déposé dans <code>data/import/</code><select name="server_file"><option value="">—</option>';
+        $h .= '<label><span>Ou un fichier déjà sur le serveur <small>(dossier <code>data/import</code>)</small></span>'
+            . '<select name="server_file"><option value="">Aucun</option>';
         foreach ($files as $f) {
             $h .= '<option>' . e($f) . '</option>';
         }
