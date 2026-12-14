@@ -49,14 +49,14 @@ function layout(string $title, string $body, array $o = []): string
             . '<a href="https://github.com/shaarli/Shaarli/graphs/contributors" rel="noopener">ses contributeurs</a>.'
             . '<br><span class="theme" role="group" aria-label="Thème" hidden><button type="button" value="light">Jour</button>'
             . '<button type="button" value="dark">Nuit</button><button type="button" value="auto">Système</button></span></footer>';
-    return '<!doctype html><html lang="' . e((string) cfg('lang', 'fr')) . '"><head><meta charset="utf-8">'
+    return '<!doctype html><html lang="' . e((string) cfg('lang', 'fr')) . '"' . (!empty($o['close']) ? ' data-close' : '') . '><head><meta charset="utf-8">'
         . '<meta name="viewport" content="width=device-width, initial-scale=1">'
         . '<title>' . e($full) . '</title>' . $head
         . '<link rel="stylesheet" href="' . e(asset_url('/style.css')) . '">'
         . '<link rel="icon" type="image/svg+xml" href="' . e(asset_url('/logo.svg')) . '">'
         . '<link rel="icon" type="image/png" sizes="180x180" href="' . e(asset_url('/icon.png')) . '">'
         . '<link rel="apple-touch-icon" href="' . e(asset_url('/icon.png')) . '">'
-        . '<script src="' . e(asset_url('/theme.js')) . '"></script>'
+        . '<script src="' . e(asset_url('/site.js')) . '"></script>'
         . '<link rel="alternate" type="application/atom+xml" title="' . e($site) . '" href="' . e(url('/feed/atom')) . '">'
         . '<link rel="search" type="application/opensearchdescription+xml" title="' . e($site) . '" href="' . e(url('/open-search')) . '">'
         . '</head><body' . ($min ? ' class="minimal"' : '') . '>' . $header . $banner . '<main>' . $body . '</main>' . $footer . '</body></html>';

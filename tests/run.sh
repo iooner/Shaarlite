@@ -303,6 +303,12 @@ t "import étendu : ancien tag redirigé" "/?searchtags=nouveau-nom" "$(loc '/?s
 t "import étendu : tag encore utilisé non redirigé" 200 "$(code anon "$B/?searchtags=livre")"
 t "import étendu : cible inexistante refusée" 0 "$(sql "SELECT COUNT(*) FROM tag_redirect WHERE old='fantome'")"
 
+# ---------- un seul script ----------
+t "site.js servi" 200 "$(code anon "$B/site.js")"; t "anciens scripts absents" "404404" "$(code anon "$B/theme.js")$(code anon "$B/close.js")"
+BK="$(adm -d "csrf=$G&source=bookmarklet" --data-urlencode 'url=https://example.org/depuis-bookmarklet' -d 'title=Bookmarklet' "$B/admin/shaare")"
+has "bookmarklet : la fenêtre se ferme" '<html lang="fr" data-close>' "$BK"; hasnt "bookmarklet : aucun script dans le corps" '<body.*<script' "$BK"
+hasnt "page ordinaire : pas de fermeture" 'data-close' "$(anon "$B/")"
+
 # ---------- sous-dossier ----------
 t "préfixe de sous-dossier exact" "/liensfoo/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liensfoo/x"; require "app/lib.php"; echo req_path("/liens");')"
 t "préfixe de sous-dossier retiré" "/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liens/x"; require "app/lib.php"; echo req_path("/liens");')"

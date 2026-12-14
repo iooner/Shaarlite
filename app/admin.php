@@ -33,7 +33,7 @@ function bare_page(string $title, string $body): string
         . '<link rel="icon" type="image/svg+xml" href="' . e(asset_url('/logo.svg')) . '">'
         . '<link rel="icon" type="image/png" sizes="180x180" href="' . e(asset_url('/icon.png')) . '">'
         . '<link rel="apple-touch-icon" href="' . e(asset_url('/icon.png')) . '">'
-        . '<script src="' . e(asset_url('/theme.js')) . '"></script></head><body><main>' . $body . '</main></body></html>';
+        . '<script src="' . e(asset_url('/site.js')) . '"></script></head><body><main>' . $body . '</main></body></html>';
 }
 
 function tz_select(string $current): string

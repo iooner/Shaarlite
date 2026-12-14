@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 // Serveur de dev PHP (php -S localhost:8000 index.php) : seuls ces fichiers statiques sont servis tels quels.
-if (PHP_SAPI === 'cli-server' && in_array(strtok($_SERVER['REQUEST_URI'], '?'), ['/style.css', '/close.js', '/theme.js', '/logo.svg', '/icon.png'], true)) {
+if (PHP_SAPI === 'cli-server' && in_array(strtok($_SERVER['REQUEST_URI'], '?'), ['/style.css', '/site.js', '/logo.svg', '/icon.png'], true)) {
     return false;
 }
 
@@ -238,7 +238,7 @@ function route(string $m, string $path): void
         }
         $id = save_link($id, $u, $l['title'], $l['description'], explode(' ', $l['tags']) === [''] ? [] : explode(' ', $l['tags']), (bool) $l['private']);
         if ($source === 'bookmarklet') {
-            echo layout('Enregistré', '<p class="notice">Lien enregistré. Vous pouvez fermer cette fenêtre.</p><script src="' . e(asset_url('/close.js')) . '"></script>', ['noindex' => true, 'minimal' => true]);
+            echo layout('Enregistré', '<p class="notice">Lien enregistré. Vous pouvez fermer cette fenêtre.</p>', ['noindex' => true, 'minimal' => true, 'close' => true]);
             return;
         }
         redirect(url('/shaare/' . get_link($id)['shorturl']));

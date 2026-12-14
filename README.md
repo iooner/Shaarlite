@@ -192,7 +192,7 @@ PHP_CLI_SERVER_WORKERS=4 php -S localhost:8000 index.php
 
 ## Files
 
-- `index.php` (router), `style.css`, `close.js`, `.htaccess`
+- `index.php` (router), `style.css`, `site.js`, `.htaccess`
 - `app/`: `lib.php` (database, session, security), `views.php` (HTML, feeds), `admin.php` (setup, tools,
   settings, security check, update notice), `import.php`, `checker.php`
 - `bin/`: command-line scripts

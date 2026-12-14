@@ -1,5 +1,8 @@
-// Thème : « light », « dark » ou rien (= réglage du système). Choix gardé dans ce navigateur.
+// Le seul script du site (la politique de sécurité interdit tout script écrit dans les pages).
+// 1. Thème : « light », « dark » ou rien (= réglage du système), gardé dans ce navigateur.
+// 2. Fenêtre du bookmarklet : elle se ferme une fois le lien enregistré.
 (function () {
+    if (document.documentElement.hasAttribute('data-close')) { window.close(); }
     var root = document.documentElement, key = 'theme';
     function read() { try { return localStorage.getItem(key); } catch (e) { return null; } }
     function apply(t) {
