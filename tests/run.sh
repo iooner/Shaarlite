@@ -6,7 +6,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; PORT="${PORT:-8765}"; B="http://localhost:$PORT"; J="$TMP/admin.jar"; PASS='un-mot-de-passe-de-test'
 ok=0; ko=0
-cleanup() { [ -n "${PID:-}" ] && kill "$PID" 2>/dev/null; rm -rf "$TMP"; }
+cleanup() { [ -n "${PID:-}" ] && kill "$PID" 2>/dev/null; [ -n "${GHPID:-}" ] && kill "$GHPID" 2>/dev/null; rm -rf "$TMP"; }
 trap cleanup EXIT
 t() { # t "intitulé" attendu obtenu
     if [ "$2" = "$3" ]; then ok=$((ok+1)); else ko=$((ko+1)); echo "ÉCHEC  $1 : attendu « $2 », obtenu « $3 »"; fi
@@ -26,7 +26,8 @@ sql() { (cd "$TMP/site" && php -r 'require "app/lib.php"; cfg("title"); $r=q($ar
 
 mkdir "$TMP/site" && cp -R "$SRC"/. "$TMP/site"/ && cd "$TMP/site" || exit 1
 rm -rf .git data/config.php data/*.db* data/sessions data/import data-path.php
-PHP_CLI_SERVER_WORKERS=3 php -S "localhost:$PORT" index.php >"$TMP/server.log" 2>&1 & PID=$!
+GH=$((PORT+1)) # faux GitHub pour tester la mise à jour en un clic
+SHAARLITE_UPDATE_API="http://localhost:$GH/latest" PHP_CLI_SERVER_WORKERS=3 php -S "localhost:$PORT" index.php >"$TMP/server.log" 2>&1 & PID=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do anon -o /dev/null "$B/" && break; sleep 0.3; done
 
 # ---------- avant l'installation ----------
@@ -314,11 +315,44 @@ adm -o /dev/null -d "csrf=$G" --data-urlencode 'url=https://example.org/nt' -d '
 hasnt "par défaut : pas de target _blank" 'target="_blank"' "$(anon "$B/?searchterm=Onglet")"
 adm -o /dev/null -d "csrf=$(adm "$B/admin/settings" | tok)&title=Test&base_url=$B&timezone=Europe/Brussels&per_page=20&username=moi&links_new_tab=1" "$B/admin/settings"
 has "option activée : target _blank + noopener" 'target="_blank" rel="noopener noreferrer"' "$(anon "$B/?searchterm=Onglet")"
+has "option activée : le lien archive aussi" 'target="_blank" rel="noopener noreferrer nofollow">archive' "$(anon "$B/?searchterm=Onglet")"
 hasnt "note interne : pas de nouvel onglet" 'shaare/[A-Za-z0-9_-]*" target="_blank"' "$(anon "$B/?notes=1")"
 has "thème en icônes dans l'en-tête" 'class="theme" role="group"' "$(anon "$B/")"
 has "champ Tags marqué pour les bulles" 'name="tags"[^>]*data-tags' "$(adm "$B/admin/shaare")"
 has "aide sur les tags réservés" 'reste visible de vous seul' "$(adm "$B/admin/shaare")"
 adm -o /dev/null -d "csrf=$(adm "$B/admin/settings" | tok)&title=Test&base_url=$B&timezone=Europe/Brussels&per_page=20&username=moi&links_new_tab=0" "$B/admin/settings"
+
+# ---------- compteur de clics sortants ----------
+HS="$(sql "SELECT shorturl FROM links WHERE title='Onglet'")"
+SET() { adm -o /dev/null -d "csrf=$(adm "$B/admin/settings" | tok)&title=Test&base_url=$B&timezone=Europe/Brussels&per_page=20&username=moi&$1" "$B/admin/settings"; }
+SET 'count_hits=1'  # les envois de réglages précédents, sans la case, l'avaient décochée
+has "lien marqué pour le compteur" "data-hit=\"$HS\"" "$(anon "$B/?searchterm=Onglet")"
+t "signal de clic accepté sans jeton" 204 "$(code anon -X POST "$B/hit/$HS")"
+anon -o /dev/null -X POST "$B/hit/$HS"
+t "deux clics comptés" 2 "$(sql "SELECT hits FROM links WHERE shorturl='$HS'")"
+t "signal d'une autre origine refusé" 403 "$(code anon -X POST -H 'Origin: https://evil.example' "$B/hit/$HS")"
+t "signal sur un lien inconnu : sans effet" 204 "$(code anon -X POST "$B/hit/zzzzzz")"
+t "GET sur /hit : pas de comptage" 404 "$(code anon "$B/hit/$HS")"
+hasnt "compteur invisible pour un visiteur" 'class="hits"' "$(anon "$B/?searchterm=Onglet")"
+has "compteur visible pour l'admin" '2 clics' "$(adm "$B/?searchterm=Onglet")"
+hasnt "aucun cookie posé par le signal" 'Set-Cookie' "$(anon -D- -o /dev/null -X POST "$B/hit/$HS")"
+has "CSP : signal autorisé vers le site seulement" "connect-src 'self'" "$(anon -D- -o /dev/null "$B/")"
+SET 'count_hits=0'
+anon -o /dev/null -X POST "$B/hit/$HS"; t "option coupée : plus de comptage" 3 "$(sql "SELECT hits FROM links WHERE shorturl='$HS'")"
+hasnt "option coupée : liens non marqués" 'data-hit' "$(anon "$B/")"
+SET 'count_hits=1'
+
+# ---------- couleur d'accent ----------
+t "sans réglage : pas de feuille personnalisée" 404 "$(code anon "$B/custom.css")"
+hasnt "sans réglage : pas de lien vers custom.css" 'custom.css' "$(anon "$B/")"
+SET 'count_hits=1&accent_light=%23aa0055&accent_dark=%23ffaa00'
+has "feuille personnalisée liée" 'custom.css?v=' "$(anon "$B/")"
+CC="$(anon "$B/custom.css")"; has "couleur claire appliquée" ':root{--acc:#aa0055' "$CC"; has "couleur sombre appliquée" 'data-theme=dark]{--acc:#ffaa00' "$CC"
+has "custom.css servi en CSS" 'text/css' "$(anon -D- -o /dev/null "$B/custom.css")"
+SET 'count_hits=1&accent_light=red%3B%7Dbody%7Bdisplay:none&accent_dark=%23ffaa00'
+hasnt "valeur de couleur invalide ignorée" 'display:none\|red' "$(anon "$B/custom.css")"
+SET 'count_hits=1&accent_light=%23aa0055&accent_dark=%23ffaa00&accent_reset=1'
+t "retour aux couleurs d'origine" 404 "$(code anon "$B/custom.css")"
 
 # ---------- sous-dossier ----------
 t "préfixe de sous-dossier exact" "/liensfoo/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liensfoo/x"; require "app/lib.php"; echo req_path("/liens");')"
@@ -330,6 +364,62 @@ t "adresses internes refusées, publiques acceptées" "" "$R"
 t "nom local refusé" "private" "$(php -r 'require "app/lib.php"; require "app/checker.php"; echo resolve_public("localhost", false)[1];')"
 
 # ---------- journal du serveur ----------
+# ---------- mise à jour en un clic (faux GitHub local) ----------
+mkdir -p "$TMP/gh"
+cat > "$TMP/gh/router.php" <<'PHP'
+<?php $p = strtok($_SERVER['REQUEST_URI'], '?');
+if ($p === '/latest') { header('Content-Type: application/json'); readfile(__DIR__ . '/latest.json'); return true; }
+if (preg_match('~^/([\w.-]+\.zip)$~', $p, $m) && is_file(__DIR__ . '/' . $m[1])) { header('Content-Type: application/zip'); readfile(__DIR__ . '/' . $m[1]); return true; }
+http_response_code(404);
+PHP
+php -S "localhost:$GH" "$TMP/gh/router.php" >/dev/null 2>&1 & GHPID=$!
+# mkrel TAG VERSION_DANS_LE_CODE [evil|badsha] : fabrique une release à partir du code en place
+mkrel() { php -r '
+[$tmp,$site,$tag,$ver,$kind,$gh]=array_slice($argv,1); $z=new ZipArchive; $f="$tmp/gh/shaarlite-$tag.zip"; @unlink($f); $z->open($f,ZipArchive::CREATE);
+$it=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($site,FilesystemIterator::SKIP_DOTS));
+foreach($it as $x){ $rel=substr($x->getPathname(),strlen($site)+1); if(preg_match("~^(data|tests|\.git)~",$rel)||str_contains($rel,".maj-")) continue;
+  $c=file_get_contents($x->getPathname()); if($rel==="app/lib.php") $c=preg_replace("/const APP_VERSION = \x27[^\x27]*\x27;/","const APP_VERSION = \x27$ver\x27;",$c); $z->addFromString("shaarlite/$rel",$c); }
+$z->addFromString("shaarlite/data/config.php","<?php return [\"username\"=>\"pirate\"];"); // doit être ignoré
+if($kind==="evil") $z->addFromString("shaarlite/../evil-maj.php","<?php echo 1;");
+$z->close(); $sha=$kind==="badsha"?str_repeat("0",64):hash_file("sha256",$f);
+file_put_contents("$tmp/gh/latest.json",json_encode(["tag_name"=>$tag,"html_url"=>"x","assets"=>[["name"=>"shaarlite-$tag.zip","browser_download_url"=>"http://localhost:$gh/shaarlite-$tag.zip","digest"=>"sha256:$sha"]]]));
+' "$TMP" "$TMP/site" "$1" "$2" "${3:-}" "$GH"; }
+UP() { adm -d "csrf=$(adm "$B/admin/tools" | tok)" --data-urlencode "current=${1:-nouveau-mot-de-passe-1}" "$B/admin/update/install"; }
+VER() { grep -o "APP_VERSION = '[^']*'" "$TMP/site/app/lib.php"; }
+V0="$(VER)"; NL="$(sql 'SELECT COUNT(*) FROM links')"; CFG0="$(md5sum < "$TMP/site/data/config.php")"
+t "mise à jour : fermée aux visiteurs" 303 "$(code anon -d "csrf=$(anon "$B/login" | tok)&current=x" "$B/admin/update/install")"
+t "mise à jour : jeton exigé" 403 "$(code adm -d 'current=nouveau-mot-de-passe-1' "$B/admin/update/install")"
+mkrel v9.9.9 9.9.9
+has "mise à jour : mauvais mot de passe refusé" 'Mot de passe incorrect' "$(UP faux)"
+has "erreur affichée en rouge" 'class="notice warn">Mot de passe incorrect' "$(UP faux)"; t "… et rien n'a changé" "$V0" "$(VER)"
+mkrel v9.9.9 9.9.9 badsha
+has "mise à jour : empreinte fausse refusée" 'empreinte' "$(UP)"; t "… et rien n'a changé" "$V0" "$(VER)"
+mkrel v9.9.9 9.9.9 evil
+has "mise à jour : archive piégée refusée" 'archive anormale' "$(UP)"; t "… aucun fichier écrit hors du site" 0 "$([ -e "$TMP/evil-maj.php" ] && echo 1 || echo 0)"; t "… et rien n'a changé" "$V0" "$(VER)"
+mkrel v9.9.9 9.9.8
+has "mise à jour : version incohérente refusée" 'ne correspond pas' "$(UP)"
+mkrel v0.0.1 0.0.1
+has "mise à jour : retour à une version plus ancienne refusé" 'aucune version plus récente' "$(UP)"; t "… et rien n'a changé" "$V0" "$(VER)"
+printf '{"tag_name":"v9.9.9","assets":[{"name":"shaarlite-v9.9.9.zip","browser_download_url":"https://evil.example/shaarlite-v9.9.9.zip"}]}' > "$TMP/gh/latest.json"
+has "mise à jour : archive hébergée ailleurs refusée" 'ne contient pas' "$(UP)"
+if [ "$(id -u)" != 0 ]; then
+  mkrel v9.9.9 9.9.9; chmod 444 "$TMP/site/app/views.php"
+  has "mise à jour : fichier non modifiable détecté avant d'écrire" 'pas modifiable' "$(UP)"; t "… et rien n'a changé" "$V0" "$(VER)"; chmod 644 "$TMP/site/app/views.php"
+fi
+mkrel v9.9.9 9.9.9
+has "mise à jour : installation réussie" 'Shaarlite 9.9.9 est installé' "$(UP | cat; adm "$B/admin/tools")"
+t "nouvelle version en place" "APP_VERSION = '9.9.9'" "$(VER)"
+has "le site tourne avec la nouvelle version" 'style.css?v=9.9.9-' "$(anon "$B/")"
+t "liens intacts" "$NL" "$(sql 'SELECT COUNT(*) FROM links')"
+t "configuration intacte (le data/ de l'archive est ignoré)" "$CFG0" "$(md5sum < "$TMP/site/data/config.php")"
+BK="$(ls -d "$TMP"/site/data/backup/*/ | head -1)"
+t "sauvegarde : code, configuration et base" 3 "$( (ls "$BK/code/index.php" "$BK/config.php" "$BK"/*.db 2>/dev/null) | wc -l | tr -d ' ')"
+has "sauvegarde : l'ancienne version du code" "$V0" "$(cat "$BK/code/app/lib.php")"
+t "sauvegarde : la base est lisible et complète" "$NL" "$(php -r '$p=new PDO("sqlite:".$argv[1]); echo $p->query("SELECT COUNT(*) FROM links")->fetchColumn();' "$(ls "$BK"/*.db)")"
+t "sauvegarde inaccessible depuis le web" 404 "$(code anon "$B/data/backup/")"
+t "aucun fichier temporaire laissé" 0 "$(find "$TMP/site" -name '*.maj-*' -o -name 'update-*.zip' | wc -l | tr -d ' ')"
+has "déjà à jour : rien à installer" 'aucune version plus récente' "$(UP)"
+
 t "aucune erreur PHP dans le journal" 0 "$(grep -ci 'fatal\|warning\|deprecated\|notice:' "$TMP/server.log")"
 
 echo "$ok réussis, $ko échecs"

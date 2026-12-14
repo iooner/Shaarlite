@@ -1,6 +1,7 @@
 // Le seul script du site (la politique de sécurité interdit tout script écrit dans les pages).
 // 1. Thème : « light », « dark » ou rien (= réglage du système), gardé dans ce navigateur.
 // 2. Fenêtre du bookmarklet : elle se ferme une fois le lien enregistré.
+// 4. Clics sortants : compteur anonyme (option des réglages).
 // 3. Champ Tags : amélioré en bulles si JavaScript est actif ; sinon le champ texte simple reste utilisable.
 (function () {
     if (document.documentElement.hasAttribute('data-close')) { window.close(); }
@@ -95,6 +96,16 @@
         box.appendChild(inner);
         render();
     }
+
+    // --- compteur de clics sortants : un signal sans contenu, le lien reste un vrai lien direct ---
+    function hit(e) {
+        var a = e.target.closest ? e.target.closest('a[data-hit]') : null;
+        if (!a || (e.type === 'auxclick' && e.button !== 1) || !navigator.sendBeacon) { return; }
+        var base = (document.querySelector('link[rel=stylesheet]').getAttribute('href') || '').replace(/\/style\.css.*$/, '');
+        try { navigator.sendBeacon(base + '/hit/' + encodeURIComponent(a.getAttribute('data-hit'))); } catch (err) {}
+    }
+    document.addEventListener('click', hit);
+    document.addEventListener('auxclick', hit);
 
     document.addEventListener('DOMContentLoaded', function () { initTheme(); initTags(); });
 })();

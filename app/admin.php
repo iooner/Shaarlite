@@ -322,8 +322,16 @@ function admin_tabs(string $current): string
     return $h . '</nav>';
 }
 
-function page_tools(string $flash = ''): void
+function page_tools(string $flash = '', bool $error = false): void
 {
+    if (meta_get('schema_for') !== APP_VERSION) { // première page d'admin après une mise à jour (en un clic ou par FTP)
+        db_init();
+        meta_set('schema_for', APP_VERSION);
+    }
+    if ($flash === '' && ($f = (string) meta_get('flash', '')) !== '') {
+        $flash = $f;
+        meta_set('flash', '');
+    }
     $s = q("SELECT COUNT(*) total, COALESCE(SUM(private),0) priv, COALESCE(SUM(url LIKE '/shaare/%'),0) notes,
             COALESCE(SUM(last_checked IS NOT NULL),0) checked,
             COALESCE(SUM(flagged),0) flagged, COALESCE(SUM(check_state='ok'),0) ok, COALESCE(SUM(check_state='blocked'),0) blocked,
@@ -333,7 +341,7 @@ function page_tools(string $flash = ''): void
         . "window.open(" . json_encode(abs_url('/admin/shaare'), JSON_UNESCAPED_SLASHES) . "+'?post='+encodeURIComponent(u)+'&title='+encodeURIComponent(t)+'&description='+encodeURIComponent(d)+'&source=bookmarklet','_blank','menubar=no,height=800,width=600,toolbar=no,scrollbars=yes,status=no');})();";
     $h = admin_tabs('tools');
     if ($flash !== '') {
-        $h .= '<p class="notice">' . e($flash) . '</p>';
+        $h .= '<p class="notice' . ($error ? ' warn' : '') . '">' . e($flash) . '</p>';
     }
     $exp = meta_get('data_exposed', '?');
     if ($exp === '1') {
@@ -405,7 +413,8 @@ function page_tools(string $flash = ''): void
     $last = (int) meta_get('update_checked_at', '0');
     $up = update_available();
     $h .= '<section class="card"><h2>Version</h2><p>Shaarlite <b>' . e(APP_VERSION) . '</b>'
-        . ($up ? ' · <a href="' . e($up['url']) . '" rel="noopener"><b>version ' . e($up['version']) . ' disponible</b></a>' : '') . '</p>'
+        . ($up ? ' · <a href="' . e($up['url']) . '" target="_blank" rel="noopener noreferrer"><b>version ' . e($up['version']) . ' disponible</b></a>' : '') . '</p>'
+        . update_form($up)
         . '<form method="post" action="' . e(url('/admin/update/check')) . '">' . csrf_field() . '<p><button>Vérifier maintenant</button></p></form>'
         . '<p class="hint">' . (cfg('update_check') ? ($last ? 'Dernière vérification le ' . e(fmt_date($last)) . '.' : 'Pas encore vérifié.')
             : 'Avis de mise à jour désactivé, à activer dans les <a href="' . e(url('/admin/settings')) . '">réglages</a>.') . '</p></section>';
@@ -418,6 +427,22 @@ function page_tools(string $flash = ''): void
 
     $h .= '</div>';
     echo layout('Outils', $h, ['noindex' => true]);
+}
+
+/** Formulaire « Installer la version X », ou la raison pour laquelle ce n'est pas possible sur ce serveur. */
+function update_form(?array $up): string
+{
+    if ($up === null) {
+        return '';
+    }
+    require_once __DIR__ . '/update.php';
+    if ($b = update_blockers()) {
+        return '<p class="hint">Mise à jour en un clic indisponible ici (' . e(implode(', ', $b)) . '). Téléchargez l’archive depuis la page de la version et remplacez les fichiers.</p>';
+    }
+    return '<form class="form" method="post" action="' . e(url('/admin/update/install')) . '">' . csrf_field()
+        . '<label>Votre mot de passe <small>(pour confirmer)</small><input type="password" name="current" autocomplete="current-password" required></label>'
+        . '<p><button class="primary">Installer la version ' . e($up['version']) . '</button></p></form>'
+        . '<p class="hint">Avant de remplacer quoi que ce soit, le code actuel, la configuration et la base sont copiés dans <code>data/backup</code>. Vos données ne sont pas touchées.</p>';
 }
 
 /* ---------- accueil après installation : d'où viennent vos liens ? ---------- */
@@ -477,7 +502,7 @@ function page_import(): void
 {
     // la réponse s'affiche là d'où l'on vient : l'assistant d'installation ou la page Outils
     $welcome = ($_POST['from'] ?? '') === 'welcome';
-    $back = fn(string $msg, bool $ok = false) => $welcome ? page_welcome($msg, $ok) : page_tools($msg);
+    $back = fn(string $msg, bool $ok = false) => $welcome ? page_welcome($msg, $ok) : page_tools($msg, !$ok);
     $raw = null;
     $name = '';
     $f = $_FILES['file'] ?? null;
@@ -603,7 +628,7 @@ function page_tags(bool $post): void
 
 function page_settings(bool $post): void
 {
-    $c = config_all() ?? [];
+    $c = (config_all() ?? []) + ['count_hits' => 1]; // compteur de clics : activé tant qu'on ne l'a pas décoché
     $msg = [];
     $ok = '';
     if ($post) {
@@ -614,6 +639,11 @@ function page_settings(bool $post): void
         $new['per_page'] = max(5, min(100, (int) ($_POST['per_page'] ?? 20)));
         $new['default_private'] = empty($_POST['default_private']) ? 0 : 1;
         $new['links_new_tab'] = empty($_POST['links_new_tab']) ? 0 : 1;
+        $new['count_hits'] = empty($_POST['count_hits']) ? 0 : 1;
+        foreach (['accent_light' => '#0b6e4f', 'accent_dark' => '#5fc9a0'] as $k => $def) { // couleur d'origine = rien à stocker
+            $v = strtolower(str_param($_POST, $k, 7));
+            $new[$k] = (!empty($_POST['accent_reset']) || !preg_match('/^#[0-9a-f]{6}$/', $v) || $v === $def) ? '' : $v;
+        }
         $new['auto_check'] = empty($_POST['auto_check']) ? 0 : 1;
         $new['noindex'] = empty($_POST['noindex']) ? 0 : 1;
         $new['update_check'] = empty($_POST['update_check']) ? 0 : 1;
@@ -662,7 +692,7 @@ function page_settings(bool $post): void
                 $msg[] = 'Écriture de la configuration impossible.';
             }
         } else {
-            $c = array_merge($c, array_intersect_key($new, array_flip(['title', 'base_url', 'timezone', 'per_page', 'default_private', 'links_new_tab', 'auto_check', 'noindex', 'update_check'])));
+            $c = array_merge($c, array_intersect_key($new, array_flip(['title', 'base_url', 'timezone', 'per_page', 'default_private', 'links_new_tab', 'count_hits', 'accent_light', 'accent_dark', 'auto_check', 'noindex', 'update_check'])));
         }
     }
     $h = admin_tabs('settings');
@@ -685,10 +715,15 @@ function page_settings(bool $post): void
         . '<section class="card form"><h2>Options</h2>'
         . $opt('default_private', 'Nouveaux liens privés par défaut', 'La case « Privé » est cochée d’office à l’ajout.')
         . $opt('links_new_tab', 'Ouvrir les liens dans un nouvel onglet', 'Les liens de la liste s’ouvrent dans un onglet séparé.')
+        . $opt('count_hits', 'Compter les clics sur les liens', 'Un simple compteur par lien, visible de vous seul. Rien n’est gardé sur les visiteurs.')
         . $opt('auto_check', 'Contrôle des liens en arrière-plan', 'Quelques liens sont vérifiés quand vous êtes connecté.')
         . $opt('update_check', 'Me prévenir des mises à jour', 'Le site interroge GitHub une fois par jour. Rien n’est installé automatiquement.')
         . $opt('noindex', 'Site de test', 'Demande aux moteurs de recherche de ne pas l’indexer.')
         . '</section>'
+        . '<section class="card form wide"><h2>Apparence</h2><p class="hint">Couleur d’accent : liens, boutons, tags. Une pour le thème clair, une pour le sombre.</p>'
+        . '<div class="colors"><label>Thème clair<input type="color" name="accent_light" value="' . e(($c['accent_light'] ?? '') ?: '#0b6e4f') . '"></label>'
+        . '<label>Thème sombre<input type="color" name="accent_dark" value="' . e(($c['accent_dark'] ?? '') ?: '#5fc9a0') . '"></label>'
+        . '<label class="opt"><input type="checkbox" name="accent_reset" value="1"><span>Revenir aux couleurs d’origine</span></label></div></section>'
         . '<section class="card form wide"><h2>Identifiant et mot de passe</h2><p class="hint">Laissez les champs « nouveau mot de passe » vides pour ne rien changer.</p>'
         . '<div class="cols">'
         . '<label>Identifiant<input type="text" name="username" value="' . e((string) $c['username']) . '" autocomplete="username"></label>'

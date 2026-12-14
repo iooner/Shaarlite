@@ -94,7 +94,9 @@ Any tag that starts with a dot is **private**: it shows only when you are signed
 
 If you ask for it (a box ticked at setup, changeable in the settings), Shaarlite checks once a day whether a
 new version has been published on GitHub. When there is one, a banner is shown to the logged-in administrator
-with a link to the release notes. Nothing is downloaded or installed automatically.
+with a link to the release notes.
+
+**One-click update.** From *Admin → Tools → Version*, the button installs the new version after asking for your password. Before replacing anything, the current code, the configuration and the database are copied to `data/backup/` (the last three are kept); your data folder is never written to. The archive is downloaded over HTTPS from this repository's release only, its SHA-256 is checked against the one GitHub publishes, and if anything fails midway the previous files are put back. It needs the PHP `curl` and `zip` extensions and files writable by the web server; otherwise, replace the files by hand as before.
 
 To update: replace the files with those of the new version, **without touching the `data/` folder**.
 

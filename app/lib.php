@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 const ROOT = __DIR__ . '/..';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const SESSION_TTL = 2592000; // 30 jours
 
 /* ---------- config / base ---------- */
@@ -184,7 +184,8 @@ CREATE TABLE IF NOT EXISTS links(
   last_fail_day TEXT,
   fail_count INTEGER NOT NULL DEFAULT 0,
   flagged INTEGER NOT NULL DEFAULT 0,
-  check_ignore INTEGER NOT NULL DEFAULT 0
+  check_ignore INTEGER NOT NULL DEFAULT 0,
+  hits INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS links_pub ON links(private, created DESC);
 CREATE INDEX IF NOT EXISTS links_created ON links(created DESC);
@@ -220,6 +221,10 @@ SQL);
         meta_set('fts', '1');
     } catch (PDOException $ex) {
         meta_set('fts', '0'); // SQLite sans FTS5 : repli sur LIKE
+    }
+    try { // colonnes ajoutées après la 1.0.0 : sans effet si elles existent déjà
+        db()->exec('ALTER TABLE links ADD COLUMN hits INTEGER NOT NULL DEFAULT 0');
+    } catch (PDOException $ex) {
     }
 }
 
@@ -394,6 +399,29 @@ function rename_tag(string $old, string $new): int
         $pdo->rollBack();
         throw $ex;
     }
+}
+
+/** Compte un clic sortant. Aucune donnée sur le visiteur n'est gardée : seulement un compteur par lien. */
+function count_hit(string $shorturl): void
+{
+    try {
+        q('UPDATE links SET hits=hits+1 WHERE shorturl=?', [$shorturl]);
+    } catch (PDOException $ex) { // installation plus ancienne : la colonne n'existe pas encore
+        db()->exec('ALTER TABLE links ADD COLUMN hits INTEGER NOT NULL DEFAULT 0');
+        q('UPDATE links SET hits=hits+1 WHERE shorturl=?', [$shorturl]);
+    }
+}
+
+/** Couleurs d'accent personnalisées [clair, sombre], ou null si le thème d'origine est gardé. */
+function accent_colors(): ?array
+{
+    $l = (string) cfg('accent_light', '');
+    $d = (string) cfg('accent_dark', '');
+    $ok = fn(string $c) => (bool) preg_match('/^#[0-9a-f]{6}$/i', $c);
+    if (!$ok($l) && !$ok($d)) {
+        return null;
+    }
+    return [$ok($l) ? strtolower($l) : '#0b6e4f', $ok($d) ? strtolower($d) : '#5fc9a0'];
 }
 
 function set_tags(int $id, array $tags): void
@@ -789,7 +817,7 @@ function logout(): void
 function security_headers(): void
 {
     header_remove('X-Powered-By');
-    header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: no-referrer');
@@ -862,7 +890,7 @@ function fail(int $code, string $msg): never
     http_response_code($code);
     header('Cache-Control: no-store');
     if (function_exists('layout')) {
-        echo layout($code . ' – ' . $msg, '<p class="notice">' . e($msg) . '</p><p><a href="' . e(url('/')) . '">Retour à l’accueil</a></p>', ['noindex' => true]);
+        echo layout($code . ' – ' . $msg, '<p class="notice warn">' . e($msg) . '</p><p><a href="' . e(url('/')) . '">Retour à l’accueil</a></p>', ['noindex' => true]);
     } else {
         header('Content-Type: text/plain; charset=utf-8');
         echo $msg, "\n";

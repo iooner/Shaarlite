@@ -33,7 +33,7 @@ function layout(string $title, string $body, array $o = []): string
     $banner = '';
     if ($admin && function_exists('update_available') && ($up = update_available()) !== null) {
         $banner = '<p class="banner">Shaarlite ' . e($up['version']) . ' est disponible, vous utilisez la ' . e(APP_VERSION) . '. '
-            . '<a href="' . e($up['url']) . '" rel="noopener">Voir les nouveautés et télécharger</a></p>';
+            . '<a href="' . e($up['url']) . '" target="_blank" rel="noopener noreferrer">Voir les nouveautés et télécharger</a></p>';
     }
     $search = '<form class="search" method="get" action="' . e(url('/')) . '" role="search">'
         . '<input type="search" name="searchterm" value="' . e($o['term'] ?? '') . '" placeholder="Rechercher…" aria-label="Rechercher">'
@@ -53,6 +53,7 @@ function layout(string $title, string $body, array $o = []): string
         . '<meta name="viewport" content="width=device-width, initial-scale=1">'
         . '<title>' . e($full) . '</title>' . $head
         . '<link rel="stylesheet" href="' . e(asset_url('/style.css')) . '">'
+        . (($ac = accent_colors()) ? '<link rel="stylesheet" href="' . e(url('/custom.css', ['v' => substr(md5(implode($ac)), 0, 8)])) . '">' : '')
         . '<link rel="icon" type="image/svg+xml" href="' . e(asset_url('/logo.svg')) . '">'
         . '<link rel="icon" type="image/png" sizes="180x180" href="' . e(asset_url('/icon.png')) . '">'
         . '<link rel="apple-touch-icon" href="' . e(asset_url('/icon.png')) . '">'
@@ -119,7 +120,7 @@ function render_link(array $l, bool $admin, string $back = '/'): string
     $h = '<article class="link' . ($l['private'] ? ' private' : '') . ($admin && $l['flagged'] ? ' flagged' : '') . ($ai && $admin ? ' ai' : '') . '">'
         . ($ai && $admin ? '<a class="aimark" href="' . e(url('/', ['searchtags' => AI_TAG])) . '" title="Description ou tags complétés par une IA" aria-label="Complété par une IA">'
             . '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 1.5a1.6 1.6 0 0 1 .9 2.9V6H17a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h4.1V4.4A1.6 1.6 0 0 1 12 1.5zM7 8a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H7zm2.2 2.6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm5.6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM9 15.2h6v1.3H9v-1.3zM1.5 11.5h1.6v4H1.5v-4zm19.4 0h1.6v4h-1.6v-4z"/></svg></a>' : '')
-        . '<h2><a href="' . e(link_href($l)) . '"' . ($isHttp ? $newtab : ' rel="noopener"') . '>' . e($l['title']) . '</a></h2>';
+        . '<h2><a href="' . e(link_href($l)) . '"' . ($isHttp ? $newtab . (cfg('count_hits', 1) ? ' data-hit="' . e($l['shorturl']) . '"' : '') : ' rel="noopener"') . '>' . e($l['title']) . '</a></h2>';
     if ($isHttp) {
         $h .= '<p class="url">' . e(short_url_label($l['url'])) . '</p>';
     }
@@ -132,7 +133,7 @@ function render_link(array $l, bool $admin, string $back = '/'): string
         $h .= '<span class="badge">privé</span>';
     }
     if ($isHttp) {
-        $h .= '<a href="' . e(archive_url($l)) . '" rel="noopener nofollow">archive</a>';
+        $h .= '<a href="' . e(archive_url($l)) . '"' . (cfg('links_new_tab') ? ' target="_blank" rel="noopener noreferrer nofollow"' : ' rel="noopener nofollow"') . '>archive</a>';
     }
     if ($admin) {
         $h .= '<a href="' . e(url('/admin/shaare/' . $l['id'])) . '">éditer</a>'
@@ -141,6 +142,9 @@ function render_link(array $l, bool $admin, string $back = '/'): string
             . '<input type="hidden" name="id" value="' . (int) $l['id'] . '"><input type="hidden" name="confirm" value="1">'
             . '<input type="hidden" name="back" value="' . e(str_starts_with($back, '/shaare/') ? '/' : $back) . '">'
             . '<button class="linklike" title="Supprimer définitivement ce lien">Confirmer ?</button></form></details>';
+    }
+    if ($admin && $isHttp && cfg('count_hits', 1) && !empty($l['hits'])) {
+        $h .= '<span class="hits" title="Clics sortants comptés">' . (int) $l['hits'] . ' clic' . ((int) $l['hits'] > 1 ? 's' : '') . '</span>';
     }
     $h .= '<span class="tags">' . $tags . '</span></footer>';
 
@@ -207,7 +211,7 @@ function view_link_form(array $l, ?int $id, string $source, string $notice = '')
 
 function view_login(string $r, string $error = ''): string
 {
-    return '<h1>Connexion</h1>' . ($error !== '' ? '<p class="notice">' . e($error) . '</p>' : '')
+    return '<h1>Connexion</h1>' . ($error !== '' ? '<p class="notice warn">' . e($error) . '</p>' : '')
         . '<form class="form narrow" method="post" action="' . e(url('/login')) . '">' . csrf_field()
         . '<input type="hidden" name="r" value="' . e($r) . '">'
         . '<label>Identifiant<input type="text" name="login" autocomplete="username" required autofocus></label>'

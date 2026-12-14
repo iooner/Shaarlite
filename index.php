@@ -21,7 +21,7 @@ if ($method === 'HEAD') {
 
 // Premier accès : installation par le navigateur. Rien d'autre n'est servi tant qu'elle n'est pas faite.
 if (!is_installed()) {
-    header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
     header('X-Frame-Options: DENY');
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: no-referrer');
@@ -40,7 +40,9 @@ if (!in_array($method, ['GET', 'POST'], true)) {
 $path = req_path();
 
 try {
-    if ($method === 'POST') {
+    // Le compteur de clics reçoit un signal sans formulaire ni jeton : il ne fait qu'incrémenter un nombre.
+    $isHit = $method === 'POST' && preg_match('~^/hit/[A-Za-z0-9_-]{4,40}$~', $path);
+    if ($method === 'POST' && !$isHit) {
         check_post();
     }
     route($method, $path);
@@ -120,6 +122,29 @@ function route(string $m, string $path): void
             echo '<url><loc>' . x(abs_url('/shaare/' . $r['shorturl'])) . '</loc><lastmod>' . date('Y-m-d', (int) $r['u']) . "</lastmod></url>\n";
         }
         echo '</urlset>';
+        return;
+    }
+    if (!$get && preg_match('~^/hit/([A-Za-z0-9_-]{4,40})$~', $path, $mm)) { // clic sortant (signal envoyé par site.js)
+        $origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
+        $own = (string) preg_replace('~^https?://~i', '', $origin);
+        if ($origin !== '' && !hash_equals((string) ($_SERVER['HTTP_HOST'] ?? ''), $own)) {
+            fail(403, 'Origine refusée.');
+        }
+        if (cfg('count_hits', 1)) {
+            count_hit($mm[1]);
+        }
+        http_response_code(204);
+        header('Cache-Control: no-store');
+        return;
+    }
+    if ($get && $path === '/custom.css') { // couleurs d'accent choisies dans les réglages (pas de style en ligne : CSP)
+        $c = accent_colors() ?? fail(404, 'Page introuvable.');
+        header('Content-Type: text/css; charset=utf-8');
+        header('Cache-Control: public, max-age=31536000, immutable'); // l'adresse change avec les couleurs
+        $tag = fn(string $v) => '--acc:' . $v . ';--tag:color-mix(in srgb,' . $v . ' 12%,var(--card))';
+        echo ':root{' . $tag($c[0]) . '}'
+            . '@media(prefers-color-scheme:dark){:root:not([data-theme=light]){' . $tag($c[1]) . '}}'
+            . ':root[data-theme=dark]{' . $tag($c[1]) . '}';
         return;
     }
     if ($get && $path === '/robots.txt') {
@@ -303,12 +328,30 @@ function route(string $m, string $path): void
     }
     if (!$get && $path === '/admin/check/run') {
         require_admin();
-        page_tools(function_exists('curl_multi_init') ? run_check_now(40, 45) : 'Extension curl absente.');
+        function_exists('curl_multi_init') ? page_tools(run_check_now(40, 45)) : page_tools('Extension curl absente.', true);
         return;
+    }
+    if (!$get && $path === '/admin/update/install') { // mise à jour en un clic : mot de passe redemandé
+        require_admin();
+        require_once __DIR__ . '/app/update.php';
+        if (!password_verify(str_param($_POST, 'current', 1000), (string) cfg('password_hash'))) {
+            usleep(random_int(200000, 400000));
+            page_tools('Mot de passe incorrect : la mise à jour n’a pas été lancée.', true);
+            return;
+        }
+        try {
+            $msg = update_install();
+        } catch (RuntimeException $ex) {
+            page_tools('Mise à jour annulée : ' . $ex->getMessage(), true);
+            return;
+        }
+        meta_set('flash', $msg); // affiché par la page suivante, servie par le nouveau code
+        redirect(url('/admin/tools'));
     }
     if (!$get && $path === '/admin/update/check') {
         require_admin();
-        page_tools(update_check_run());
+        $m = update_check_run();
+        page_tools($m, str_starts_with($m, 'Vérification impossible'));
         return;
     }
     if ($get && $path === '/admin/security') {

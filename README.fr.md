@@ -99,7 +99,9 @@ Si vous le demandez (case cochée à l'installation, modifiable dans Réglages),
 jour si une nouvelle version a été publiée sur GitHub. Quand c'est le cas, un bandeau s'affiche pour
 l'administrateur connecté, avec un lien vers les nouveautés. Rien n'est téléchargé ni installé automatiquement.
 
-Pour mettre à jour : remplacez les fichiers par ceux de la nouvelle version, **sans toucher au dossier `data/`**.
+**Mise à jour en un clic.** Dans *Admin → Outils → Version*, le bouton installe la nouvelle version après vous avoir redemandé votre mot de passe. Avant de remplacer quoi que ce soit, le code actuel, la configuration et la base sont copiés dans `data/backup/` (les trois dernières sauvegardes sont gardées) ; le dossier de données n'est jamais modifié. L'archive est téléchargée en HTTPS depuis la release de ce dépôt uniquement, son empreinte SHA-256 est comparée à celle publiée par GitHub, et au moindre échec les fichiers d'origine sont remis en place. Il faut les extensions PHP `curl` et `zip`, et des fichiers modifiables par le serveur web.
+
+À la main : remplacez les fichiers par ceux de la nouvelle version, **sans toucher au dossier `data/`**.
 
 ## Contrôle des liens
 
