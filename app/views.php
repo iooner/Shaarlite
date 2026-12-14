@@ -117,7 +117,11 @@ function render_link(array $l, bool $admin, string $back = '/'): string
         $tags .= '<a class="tag" href="' . e(url('/', ['searchtags' => $t])) . '">' . e($t) . '</a>';
     }
     $newtab = cfg('links_new_tab') ? ' target="_blank" rel="noopener noreferrer"' : ' rel="noopener"';
-    $h = '<article class="link' . ($l['private'] ? ' private' : '') . ($admin && $l['flagged'] ? ' flagged' : '') . ($ai && $admin ? ' ai' : '') . '">'
+    $hits = $admin && $isHttp && cfg('count_hits', 1) ? (int) ($l['hits'] ?? 0) : 0;
+    $h = '<article class="link' . ($l['private'] ? ' private' : '') . ($admin && $l['flagged'] ? ' flagged' : '') . ($ai && $admin ? ' ai' : '') . ($hits ? ' hit' : '') . '">'
+        . ($hits ? '<span class="hits" title="' . $hits . ' clic' . ($hits > 1 ? 's' : '') . ' sur ce lien">'
+            . '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2.5a6 6 0 0 1 6 6v7a6 6 0 0 1-12 0v-7a6 6 0 0 1 6-6zm0 4v4"/></svg>'
+            . $hits . '</span>' : '')
         . ($ai && $admin ? '<a class="aimark" href="' . e(url('/', ['searchtags' => AI_TAG])) . '" title="Description ou tags complétés par une IA" aria-label="Complété par une IA">'
             . '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 1.5a1.6 1.6 0 0 1 .9 2.9V6H17a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h4.1V4.4A1.6 1.6 0 0 1 12 1.5zM7 8a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H7zm2.2 2.6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm5.6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM9 15.2h6v1.3H9v-1.3zM1.5 11.5h1.6v4H1.5v-4zm19.4 0h1.6v4h-1.6v-4z"/></svg></a>' : '')
         . '<h2><a href="' . e(link_href($l)) . '"' . ($isHttp ? $newtab . (cfg('count_hits', 1) ? ' data-hit="' . e($l['shorturl']) . '"' : '') : ' rel="noopener"') . '>' . e($l['title']) . '</a></h2>';
@@ -142,9 +146,6 @@ function render_link(array $l, bool $admin, string $back = '/'): string
             . '<input type="hidden" name="id" value="' . (int) $l['id'] . '"><input type="hidden" name="confirm" value="1">'
             . '<input type="hidden" name="back" value="' . e(str_starts_with($back, '/shaare/') ? '/' : $back) . '">'
             . '<button class="linklike" title="Supprimer définitivement ce lien">Confirmer ?</button></form></details>';
-    }
-    if ($admin && $isHttp && cfg('count_hits', 1) && !empty($l['hits'])) {
-        $h .= '<span class="hits" title="Clics sortants comptés">' . (int) $l['hits'] . ' clic' . ((int) $l['hits'] > 1 ? 's' : '') . '</span>';
     }
     $h .= '<span class="tags">' . $tags . '</span></footer>';
 

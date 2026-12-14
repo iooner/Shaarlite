@@ -334,7 +334,7 @@ t "signal d'une autre origine refusé" 403 "$(code anon -X POST -H 'Origin: http
 t "signal sur un lien inconnu : sans effet" 204 "$(code anon -X POST "$B/hit/zzzzzz")"
 t "GET sur /hit : pas de comptage" 404 "$(code anon "$B/hit/$HS")"
 hasnt "compteur invisible pour un visiteur" 'class="hits"' "$(anon "$B/?searchterm=Onglet")"
-has "compteur visible pour l'admin" '2 clics' "$(adm "$B/?searchterm=Onglet")"
+has "compteur visible pour l'admin" 'title="2 clics sur ce lien"' "$(adm "$B/?searchterm=Onglet")"
 hasnt "aucun cookie posé par le signal" 'Set-Cookie' "$(anon -D- -o /dev/null -X POST "$B/hit/$HS")"
 has "CSP : signal autorisé vers le site seulement" "connect-src 'self'" "$(anon -D- -o /dev/null "$B/")"
 SET 'count_hits=0'
