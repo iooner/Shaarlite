@@ -117,7 +117,7 @@ function render_link(array $l, bool $admin, string $back = '/'): string
         $tags .= '<a class="tag" href="' . e(url('/', ['searchtags' => $t])) . '">' . e($t) . '</a>';
     }
     $newtab = cfg('links_new_tab') ? ' target="_blank" rel="noopener noreferrer"' : ' rel="noopener"';
-    $hits = $admin && $isHttp && cfg('count_hits', 1) ? (int) ($l['hits'] ?? 0) : 0;
+    $hits = $isHttp && cfg('count_hits', 1) && ($admin || cfg('public_hits', 0)) ? (int) ($l['hits'] ?? 0) : 0;
     $h = '<article class="link' . ($l['private'] ? ' private' : '') . ($admin && $l['flagged'] ? ' flagged' : '') . ($ai && $admin ? ' ai' : '') . ($hits ? ' hit' : '') . '">'
         . ($hits ? '<span class="hits" title="' . $hits . ' clic' . ($hits > 1 ? 's' : '') . ' sur ce lien">'
             . '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2.5a6 6 0 0 1 6 6v7a6 6 0 0 1-12 0v-7a6 6 0 0 1 6-6zm0 4v4"/></svg>'
@@ -183,6 +183,19 @@ function pager(int $page, int $pages, array $params): string
     return $h . '</nav>';
 }
 
+function tag_datalist(): string
+{
+    $tags = q('SELECT tag FROM tags GROUP BY tag ORDER BY COUNT(*) DESC, tag')->fetchAll(PDO::FETCH_COLUMN);
+    if (!$tags) {
+        return '';
+    }
+    $opts = '';
+    foreach ($tags as $t) {
+        $opts .= '<option value="' . e($t) . '">';
+    }
+    return '<datalist id="taglist">' . $opts . '</datalist>';
+}
+
 function view_link_form(array $l, ?int $id, string $source, string $notice = ''): string
 {
     $h = '<h1>' . ($id ? 'Modifier le lien' : 'Ajouter un lien') . '</h1>';
@@ -198,7 +211,7 @@ function view_link_form(array $l, ?int $id, string $source, string $notice = '')
         . '<p class="suggest"><button name="suggest" value="1" formnovalidate title="Lit la page et reprend la description qu’elle fournit">Proposer une description</button>'
         . ' <small>reprend le résumé fourni par la page ; rien n’est enregistré tant que vous n’avez pas validé</small></p>'
         . '<label>Tags <small>(séparés par des espaces ; un tag commençant par un point, <code>.perso</code>, reste visible de vous seul)</small>'
-        . '<input type="text" name="tags" value="' . e($l['tags']) . '" autocapitalize="off" autocomplete="off" data-tags></label>'
+        . '<input type="text" name="tags" value="' . e($l['tags']) . '" autocapitalize="off" autocomplete="off" list="taglist" data-tags>' . tag_datalist() . '</label>'
         . '<label class="inline"><input type="checkbox" name="private" value="1"' . ($l['private'] ? ' checked' : '') . '> Privé</label>'
         . '<p><button class="primary">Enregistrer</button> <a href="' . e(url('/')) . '">Annuler</a></p></form>';
     if ($id) {

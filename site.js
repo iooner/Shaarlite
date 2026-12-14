@@ -42,6 +42,7 @@
         inner.setAttribute('autocapitalize', 'off');
         inner.setAttribute('autocomplete', 'off');
         inner.setAttribute('aria-label', input.getAttribute('aria-label') || 'Tags');
+        if (input.getAttribute('list')) { inner.setAttribute('list', input.getAttribute('list')); }
         input.type = 'hidden';
         input.parentNode.insertBefore(box, input);
 

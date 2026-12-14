@@ -640,6 +640,7 @@ function page_settings(bool $post): void
         $new['default_private'] = empty($_POST['default_private']) ? 0 : 1;
         $new['links_new_tab'] = empty($_POST['links_new_tab']) ? 0 : 1;
         $new['count_hits'] = empty($_POST['count_hits']) ? 0 : 1;
+        $new['public_hits'] = empty($_POST['public_hits']) ? 0 : 1;
         foreach (['accent_light' => '#0b6e4f', 'accent_dark' => '#5fc9a0'] as $k => $def) { // couleur d'origine = rien à stocker
             $v = strtolower(str_param($_POST, $k, 7));
             $new[$k] = (!empty($_POST['accent_reset']) || !preg_match('/^#[0-9a-f]{6}$/', $v) || $v === $def) ? '' : $v;
@@ -692,7 +693,7 @@ function page_settings(bool $post): void
                 $msg[] = 'Écriture de la configuration impossible.';
             }
         } else {
-            $c = array_merge($c, array_intersect_key($new, array_flip(['title', 'base_url', 'timezone', 'per_page', 'default_private', 'links_new_tab', 'count_hits', 'accent_light', 'accent_dark', 'auto_check', 'noindex', 'update_check'])));
+            $c = array_merge($c, array_intersect_key($new, array_flip(['title', 'base_url', 'timezone', 'per_page', 'default_private', 'links_new_tab', 'count_hits', 'public_hits', 'accent_light', 'accent_dark', 'auto_check', 'noindex', 'update_check'])));
         }
     }
     $h = admin_tabs('settings');
@@ -716,6 +717,7 @@ function page_settings(bool $post): void
         . $opt('default_private', 'Nouveaux liens privés par défaut', 'La case « Privé » est cochée d’office à l’ajout.')
         . $opt('links_new_tab', 'Ouvrir les liens dans un nouvel onglet', 'Les liens de la liste s’ouvrent dans un onglet séparé.')
         . $opt('count_hits', 'Compter les clics sur les liens', 'Un simple compteur par lien, visible de vous seul. Rien n’est gardé sur les visiteurs.')
+        . $opt('public_hits', 'Afficher le compteur aux visiteurs', 'Le nombre de clics est montré à tout le monde, pas seulement à vous. Sans effet si le comptage est désactivé.')
         . $opt('auto_check', 'Contrôle des liens en arrière-plan', 'Quelques liens sont vérifiés quand vous êtes connecté.')
         . $opt('update_check', 'Me prévenir des mises à jour', 'Le site interroge GitHub une fois par jour. Rien n’est installé automatiquement.')
         . $opt('noindex', 'Site de test', 'Demande aux moteurs de recherche de ne pas l’indexer.')
