@@ -509,8 +509,12 @@ function page_import(): void
         return;
     }
     $st = import_links($r['items']);
+    $red = !empty($r['redirects']) ? import_tag_redirects($r['redirects']) : 0;
     $label = ['datastore' => 'datastore.php de Shaarli', 'json' => 'JSON', 'html' => 'export HTML'][$r['format']] ?? $r['format'];
     $msg = 'Import de « ' . $name . ' » (' . $label . ') : ' . $st['added'] . ' ajoutés, ' . $st['updated'] . ' mis à jour, ' . $st['skipped'] . ' ignorés (déjà présents ou vides).';
+    if ($red) {
+        $msg .= ' ' . $red . ' redirection' . ($red > 1 ? 's' : '') . ' de tags enregistrée' . ($red > 1 ? 's' : '') . '.';
+    }
     if ($r['format'] === 'html') {
         $msg .= ' Ce format ne contient pas les permaliens : les liens ajoutés en ont reçu de nouveaux.';
     }

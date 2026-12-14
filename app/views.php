@@ -95,7 +95,7 @@ const STATE_LABELS = [
 ];
 
 /** Tag marqueur : un lien qui le porte a eu sa description ou ses tags complétés par une IA. Affiché comme un pictogramme. */
-const AI_TAG = 'ia-review';
+const AI_TAG = '.ia-review';
 
 function render_link(array $l, bool $admin, string $back = '/'): string
 {
@@ -105,6 +105,12 @@ function render_link(array $l, bool $admin, string $back = '/'): string
     foreach (array_filter(explode(' ', $l['tags'])) as $t) {
         if (strcasecmp($t, AI_TAG) === 0) {
             $ai = true; // montré par le pictogramme, pas dans la liste des tags
+            continue;
+        }
+        if (is_hidden_tag($t)) {
+            if ($admin) { // tag réservé : affiché seulement une fois connecté, dans un style discret
+                $tags .= '<a class="tag hid" href="' . e(url('/', ['searchtags' => $t])) . '" title="Tag réservé, invisible pour les visiteurs">' . e($t) . '</a>';
+            }
             continue;
         }
         $tags .= '<a class="tag" href="' . e(url('/', ['searchtags' => $t])) . '">' . e($t) . '</a>';
@@ -245,7 +251,7 @@ function feed(string $type, array $rows, string $self, bool $permalinks = false)
                 . '<published>' . date(DATE_ATOM, (int) $l['created']) . '</published>'
                 . '<updated>' . date(DATE_ATOM, (int) ($l['updated'] ?: $l['created'])) . '</updated>'
                 . '<content type="html">' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">Permalien</a></p>') . '</content>';
-            foreach (array_filter(explode(' ', $l['tags']), fn($t) => $t !== '' && strcasecmp($t, AI_TAG) !== 0) as $t) {
+            foreach (array_filter(explode(' ', $l['tags']), fn($t) => $t !== '' && !is_hidden_tag($t)) as $t) {
                 $o .= '<category term="' . x($t) . '"/>';
             }
             $o .= "</entry>\n";
@@ -260,7 +266,7 @@ function feed(string $type, array $rows, string $self, bool $permalinks = false)
         $o .= '<item><title>' . x($l['title']) . '</title><link>' . x($target($l)) . '</link><guid isPermaLink="true">' . x($perma) . '</guid>'
             . '<pubDate>' . date(DATE_RSS, (int) $l['created']) . '</pubDate>'
             . '<description>' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">Permalien</a></p>') . '</description>';
-        foreach (array_filter(explode(' ', $l['tags']), fn($t) => $t !== '' && strcasecmp($t, AI_TAG) !== 0) as $t) {
+        foreach (array_filter(explode(' ', $l['tags']), fn($t) => $t !== '' && !is_hidden_tag($t)) as $t) {
             $o .= '<category>' . x($t) . '</category>';
         }
         $o .= "</item>\n";

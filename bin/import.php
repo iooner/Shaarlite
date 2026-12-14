@@ -24,5 +24,6 @@ if (isset($r['error']) || !$r['items']) {
     exit(1);
 }
 $st = import_links($r['items']);
-echo "Format {$r['format']} : {$st['added']} ajoutés, {$st['updated']} mis à jour, {$st['skipped']} ignorés. Total en base : "
+$red = !empty($r['redirects']) ? import_tag_redirects($r['redirects']) : 0;
+echo "Format {$r['format']} : {$st['added']} ajoutés, {$st['updated']} mis à jour, {$st['skipped']} ignorés, $red redirections de tags. Total en base : "
     . q('SELECT COUNT(*) FROM links')->fetchColumn() . "\n";

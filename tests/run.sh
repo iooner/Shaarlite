@@ -254,12 +254,18 @@ t "tags du lien supprimés" 0 "$(sql "SELECT COUNT(*) FROM tags WHERE tag='jetab
 hasnt "retour après suppression : pas de redirection externe" 'evil' "$(adm -D- -o /dev/null -d "csrf=$G&id=999999&confirm=1" --data-urlencode 'back=//evil.example' "$B/admin/shaare/delete" | grep -i '^location:')"
 
 # ---------- pictogramme des liens complétés par une IA ----------
-adm -o /dev/null -d "csrf=$G" --data-urlencode 'url=https://example.org/revu' -d 'title=Revu&tags=ia-review+capteur' "$B/admin/shaare"
+adm -o /dev/null -d "csrf=$G" --data-urlencode 'url=https://example.org/revu' -d 'title=Revu&tags=.ia-review+capteur+.lang-en+.a-verifier' "$B/admin/shaare"
 R="$(anon "$B/?searchtags=capteur")"
 hasnt "tag marqueur absent de la liste des tags" '>ia-review<' "$R"
-has "le pictogramme mène aux liens revus" 'class="aimark" href="/?searchtags=ia-review"' "$(adm "$B/?searchtags=capteur")"
+has "le pictogramme mène aux liens revus" 'class="aimark" href="/?searchtags=.ia-review"' "$(adm "$B/?searchtags=capteur")"
 hasnt "pas de pictogramme sur un lien ordinaire" 'aimark' "$(anon "$B/?searchtags=livre")"
-t "filtre par tag marqueur" 1 "$(anon "$B/?searchtags=ia-review" | grep -c '<article')"
+t "visiteur : filtre sur un tag réservé sans résultat" 0 "$(anon "$B/?searchtags=.ia-review" | grep -c '<article')"
+t "visiteur : flux filtré sur un tag réservé vide" 0 "$(anon "$B/feed/atom?searchtags=.lang-en" | grep -c '<entry>')"
+t "admin : filtre sur un tag réservé" 1 "$(adm "$B/?searchtags=.lang-en" | grep -c '<article')"
+has "admin : tags réservés affichés à part" 'class="tag hid"' "$(adm "$B/?searchtags=capteur")"
+hasnt "visiteur : aucun tag réservé sur la fiche" 'lang-en\|a-verifier\|tag hid' "$R"
+hasnt "visiteur : aucun tag réservé dans le nuage ni les flux" 'lang-en\|a-verifier' "$(anon "$B/tags/cloud")$(anon "$B/feed/atom")$(anon "$B/feed/rss")"
+has "admin : tags réservés présents dans le nuage" '.lang-en' "$(adm "$B/tags/cloud")"
 
 hasnt "pictogramme IA caché aux visiteurs" 'aimark' "$R"
 has "pictogramme IA visible une fois connecté" 'class="aimark"' "$(adm "$B/?searchtags=capteur")"
@@ -284,6 +290,18 @@ t "meta description à défaut" "Titre page|Résumé meta" "$(printf '<title> Ti
 t "page sans description" "T|" "$(printf '<title>T</title><p>texte</p>' | PM)"
 t "balises et scripts neutralisés" "x|alert(1) gras" "$(printf '<title>x</title><meta name="description" content="&lt;script&gt;alert(1)&lt;/script&gt; &lt;b&gt;gras&lt;/b&gt;">' | PM)"
 t "encodage latin-1 converti" "é|café" "$(printf '<title>\xe9</title><meta name="description" content="caf\xe9">' | PM 'text/html; charset=ISO-8859-1')"
+
+# ---------- import étendu : liens et redirections de tags ----------
+LP="$(sql "SELECT shorturl FROM links WHERE title='Lien public'")"
+printf '{"links":[{"shorturl":"%s","url":"https://example.org/public","title":"Lien public","description":"Revue","tags":["nouveau-nom",".ia-review"],"private":false,"created":"2026-01-01T10:00:00+01:00"}],"tag_redirects":{"Beta":"nouveau-nom","livre":"nouveau-nom","fantome":"inexistant","nouveau-nom":"nouveau-nom"}}' "$LP" > "$TMP/etendu.json"
+R="$(adm -F "csrf=$G" -F "file=@$TMP/etendu.json" "$B/admin/import")"
+has "import étendu : lien mis à jour" '0 ajoutés, 1 mis à jour' "$R"
+has "import étendu : une seule redirection valable" '1 redirection de tags' "$R"
+t "import étendu : permalien inchangé" "$LP" "$(sql "SELECT shorturl FROM links WHERE title='Lien public'")"
+t "import étendu : nouveaux tags" "nouveau-nom .ia-review" "$(sql "SELECT tags FROM links WHERE title='Lien public'")"
+t "import étendu : ancien tag redirigé" "/?searchtags=nouveau-nom" "$(loc '/?searchtags=Beta')"
+t "import étendu : tag encore utilisé non redirigé" 200 "$(code anon "$B/?searchtags=livre")"
+t "import étendu : cible inexistante refusée" 0 "$(sql "SELECT COUNT(*) FROM tag_redirect WHERE old='fantome'")"
 
 # ---------- sous-dossier ----------
 t "préfixe de sous-dossier exact" "/liensfoo/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liensfoo/x"; require "app/lib.php"; echo req_path("/liens");')"

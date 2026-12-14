@@ -101,8 +101,8 @@ function route(string $m, string $path): void
         $h = '<h1>Tags <small>(' . count($rows) . ')</small></h1><p class="cloud">';
         foreach ($rows as $r) {
             $s = 1 + (int) floor(4 * log((int) $r['n']) / max(1, log($max)));
-            if (!$admin && strcasecmp($r['tag'], AI_TAG) === 0) {
-                continue; // tag marqueur interne
+            if (!$admin && is_hidden_tag($r['tag'])) {
+                continue; // tag réservé
             }
             $h .= '<a class="s' . $s . '" href="' . e(url('/', ['searchtags' => $r['tag']])) . '">' . e($r['tag']) . '<sup>' . (int) $r['n'] . '</sup></a> ';
         }

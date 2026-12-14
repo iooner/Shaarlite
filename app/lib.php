@@ -271,6 +271,15 @@ function abs_link_href(array $l): string
     return valid_http_url($l['url']) ? $l['url'] : abs_url('/shaare/' . $l['shorturl']);
 }
 
+/**
+ * Tag réservé : comme dans Shaarli, un tag qui commence par un point n'est visible qu'une fois connecté.
+ * Il sert à l'organisation personnelle (« .a-verifier », « .lang-en »…) sans apparaître aux visiteurs.
+ */
+function is_hidden_tag(string $t): bool
+{
+    return str_starts_with($t, '.');
+}
+
 function normalize_tags(string|array $tags): array
 {
     $parts = is_array($tags) ? $tags : (preg_split('/[\s,]+/u', $tags) ?: []);
@@ -507,6 +516,10 @@ function find_links(array $f, int $page, int $perPage): array
         }
     }
     foreach ($f['tags'] ?? [] as $t) {
+        if (empty($f['admin']) && is_hidden_tag($t)) {
+            $where[] = '0'; // tag réservé : aucun résultat pour un visiteur
+            continue;
+        }
         $where[] = 'id IN (SELECT link_id FROM tags WHERE tag=?)';
         $args[] = $t;
     }

@@ -88,4 +88,4 @@ input.short{max-width:6rem}.actions{margin-top:1rem}
 .cloud.pick{line-height:2}.cloud.pick sup{color:var(--mut);margin-left:.15rem}.card h2 small{font-weight:400;color:var(--mut)}
 details.del{display:inline;font-size:inherit}details.del summary{display:inline;list-style:none;cursor:pointer;color:var(--mut)}details.del summary::-webkit-details-marker{display:none}details.del summary:hover{color:var(--del)}details.del[open] summary{display:none}details.del[open]::details-content{display:contents}details.del form{display:inline;margin:0}details.del button{color:var(--del);font-weight:700}
 .link{position:relative}.link.ai h2{padding-right:1.8rem}.aimark{position:absolute;top:.7rem;right:.8rem;color:var(--warn);line-height:0;opacity:.85}.aimark:hover{opacity:1}
-.form p.suggest{margin:-.3rem 0 0;display:flex;flex-wrap:wrap;gap:.3rem .6rem;align-items:center}.form p.suggest small{color:var(--mut);font-size:.8rem}
+.form p.suggest{margin:-.3rem 0 0;display:flex;flex-wrap:wrap;gap:.3rem .6rem;align-items:center}.form p.suggest small{color:var(--mut);font-size:.8rem}.tag.hid{background:none;border:1px dashed var(--line);color:var(--mut)}

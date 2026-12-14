@@ -26,13 +26,25 @@ function parse_import(string $raw): array
         if (!is_array($j)) {
             return ['format' => 'json', 'items' => [], 'error' => 'JSON invalide.'];
         }
+        // Forme étendue : {"links": [...], "tag_redirects": {"ancien": "nouveau"}} — liens et tags renommés en un seul fichier
+        $redirects = [];
+        if (!array_is_list($j) && isset($j['links']) && is_array($j['links'])) {
+            foreach (is_array($j['tag_redirects'] ?? null) ? $j['tag_redirects'] : [] as $old => $new) {
+                $o = normalize_tags((string) $old);
+                $n = is_string($new) ? normalize_tags($new) : [];
+                if (count($o) === 1 && count($n) === 1) {
+                    $redirects[$o[0]] = $n[0];
+                }
+            }
+            $j = $j['links'];
+        }
         $items = [];
         foreach (array_is_list($j) ? $j : [$j] as $l) {
             if (is_array($l) && ($it = normalize_item($l)) !== null) {
                 $items[] = $it;
             }
         }
-        return ['format' => 'json', 'items' => $items];
+        return ['format' => 'json', 'items' => $items, 'redirects' => $redirects];
     }
     if (stripos($head, 'NETSCAPE-Bookmark') !== false || stripos($raw, '<DT>') !== false) {
         return ['format' => 'html', 'items' => parse_netscape($raw)];
@@ -172,6 +184,31 @@ function parse_datastore(string $raw): ?array
     };
     $walk($data, 0);
     return array_values($found);
+}
+
+/**
+ * Enregistre des redirections de tags venues d'un import. Une redirection n'est gardée que si l'ancien tag
+ * n'est plus porté par aucun lien et si le nouveau existe : sinon elle masquerait du contenu ou mènerait à une page vide.
+ * @return int nombre de redirections enregistrées
+ */
+function import_tag_redirects(array $redirects): int
+{
+    $n = 0;
+    tag_redirect_target(''); // crée la table si besoin
+    foreach ($redirects as $old => $new) {
+        $old = (string) $old;
+        if (mb_strtolower($old) === mb_strtolower($new)
+            || q('SELECT 1 FROM tags WHERE tag=? LIMIT 1', [$old])->fetchColumn()
+            || !q('SELECT 1 FROM tags WHERE tag=? LIMIT 1', [$new])->fetchColumn()) {
+            continue;
+        }
+        q('INSERT INTO tag_redirect(old,new) VALUES(?,?) ON CONFLICT(old) DO UPDATE SET new=excluded.new', [$old, $new]);
+        $n++;
+    }
+    if ($n) {
+        bump_rev();
+    }
+    return $n;
 }
 
 /** Export HTML « Netscape » (Shaarli, navigateurs, Pocket...). Pas de permalien dans ce format. */
