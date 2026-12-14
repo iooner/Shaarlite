@@ -173,9 +173,77 @@ has "adresse du site : caractères dangereux refusés" 'invalide' "$(adm -d "csr
 t "déconnexion" 303 "$(code adm -d "csrf=$(adm "$B/admin/tools" | tok)" "$B/admin/logout")"
 t "session détruite" 303 "$(code adm "$B/admin/tools")"
 
+# ---------- tags renommés : les anciennes adresses redirigent ----------
+(cd "$TMP/site" && php -r 'require "app/lib.php"; cfg("title"); foreach([["pi","alpha"],["vieux","intermediaire"],["intermediaire","beta"],["boucle1","boucle2"],["boucle2","boucle1"],["beta","autre"],["Élec","alpha beta"]] as [$o,$n]) q("INSERT OR REPLACE INTO tag_redirect(old,new) VALUES(?,?)",[$o,$n]);')
+loc() { anon -D- -o /dev/null "$B$1" | grep -i '^location:' | cut -d' ' -f2 | tr -d '\r'; }
+t "ancien tag : 301" 301 "$(code anon "$B/?searchtags=pi")"
+t "ancien tag : vers le nouveau" "/?searchtags=alpha" "$(loc '/?searchtags=pi')"
+t "renommages en chaîne" "/?searchtags=beta" "$(loc '/?searchtags=vieux')"
+t "tag encore utilisé : jamais redirigé" 200 "$(code anon "$B/?searchtags=beta")"
+t "casse différente : adresse de référence" "/?searchtags=alpha" "$(loc '/?searchtags=ALPHA')"
+t "plusieurs tags, recherche conservée" "/?searchtags=alpha%20beta&searchterm=x" "$(loc '/?searchtags=pi+beta&searchterm=x')"
+t "un tag vers deux, sans doublon" "/?searchtags=alpha%20beta" "$(loc '/?searchtags=%C3%89lec+alpha')"
+t "flux : ancien tag redirigé" "/feed/atom?searchtags=alpha" "$(loc '/feed/atom?searchtags=pi')"
+t "ancienne adresse /add-tag : suit jusqu'au bout" 200 "$(code anon -L "$B/add-tag/pi")"
+t "redirections en boucle : pas de blocage" 200 "$(code anon -L --max-redirs 5 "$B/?searchtags=boucle1")"
+t "tag inconnu : page normale" 200 "$(code anon "$B/?searchtags=inconnu")"
+t "ancien tag : rien d'un lien privé" 0 "$(anon -L "$B/?searchtags=pi" | grep -c 'TITRESECRET')"
+
+# ---------- renommer et fusionner un tag ----------
+t "page des tags fermée aux visiteurs" 303 "$(code anon "$B/admin/tags")"
+t "renommage par un visiteur sans effet" 303 "$(code anon -d "csrf=$(anon "$B/login" | tok)&old=alpha&new=pirate" "$B/admin/tags")"
+adm -o /dev/null -d "csrf=$(anon "$B/login" | tok)&login=moi" --data-urlencode 'password=nouveau-mot-de-passe-1' "$B/login"
+G="$(adm "$B/admin/tags" | tok)"; ren() { adm -d "csrf=$G" --data-urlencode "old=$1" --data-urlencode "new=$2" ${3:+-d do=$3} "$B/admin/tags"; }
+has "renommer : message" 'renommé en « gamma »' "$(ren alpha gamma)"
+t "renommer : le lien porte le nouveau tag" "gamma beta" "$(sql "SELECT tags FROM links WHERE title='Lien public'")"
+t "renommer : index des tags à jour" 0 "$(sql "SELECT COUNT(*) FROM tags WHERE tag='alpha'")"
+t "renommer : l'ancienne adresse redirige" "/?searchtags=gamma" "$(loc '/?searchtags=alpha')"
+t "renommer : une redirection plus ancienne suit" "/?searchtags=gamma" "$(loc '/?searchtags=pi')"
+t "renommer : la recherche trouve le nouveau tag" 1 "$(anon "$B/?searchterm=gamma" | grep -c 'Lien public')"
+has "fusionner : message" 'fusionné avec « beta »' "$(ren gamma beta)"
+t "fusionner : pas de doublon sur le lien" "beta" "$(sql "SELECT tags FROM links WHERE title='Lien public'")"
+t "fusionner : chaîne alpha vers beta" "/?searchtags=beta" "$(loc '/?searchtags=alpha')"
+has "changer seulement la casse" 'renommé en « Beta »' "$(ren beta Beta)"
+t "casse : adresse de référence" "/?searchtags=Beta" "$(loc '/?searchtags=beta')"
+has "tag inexistant refusé" 'existe pas' "$(ren nexistepas x)"
+has "nouveau nom à plusieurs mots refusé" 'un seul tag' "$(ren Beta 'a b')"
+has "nom identique refusé" 'identique' "$(ren Beta Beta)"
+hasnt "nom de tag affiché sans injection" '<script>alert' "$(ren '<script>alert(1)</script>' x)"
+ren Beta "x'\";DROP TABLE tags;--" >/dev/null; t "injection SQL sans effet" 1 "$(sql "SELECT COUNT(*) FROM tags WHERE link_id=(SELECT id FROM links WHERE title='Lien public')")"
+has "retirer une redirection" 'retirée' "$(ren alpha '' forget)"
+t "redirection retirée : plus de 301" 200 "$(code anon "$B/?searchtags=alpha")"
+t "tag privé : renommage sans fuite" 0 "$(ren tagsecret secretbis >/dev/null; anon -L "$B/?searchtags=tagsecret" | grep -c 'TITRESECRET')"
+t "renommer sans jeton" 403 "$(code adm -d 'old=livre&new=x' "$B/admin/tags")"
+
+# ---------- flux : mêmes adresses et mêmes identifiants que Shaarli ----------
+t "/feed/atom répond" 200 "$(code anon "$B/feed/atom")"; t "/feed/rss répond" 200 "$(code anon "$B/feed/rss")"
+has "flux Atom : type de contenu" 'application/atom+xml' "$(anon -D- -o /dev/null "$B/feed/atom")"
+has "flux RSS : type de contenu" 'application/rss+xml' "$(anon -D- -o /dev/null "$B/feed/rss")"
+FP="$(sql "SELECT shorturl FROM links WHERE url='https://example.org/a%20b'")"
+has "Atom : identifiant d'entrée = permalien" "<id>$B/shaare/$FP</id>" "$(anon "$B/feed/atom")"
+has "RSS : guid = permalien" "<guid isPermaLink=\"true\">$B/shaare/$FP</guid>" "$(anon "$B/feed/rss")"
+has "Atom : le lien pointe vers la page" '<link href="https://example.org/a%20b"/>' "$(anon "$B/feed/atom")"
+has "Atom ?permalinks : le lien pointe vers le permalien" "<link href=\"$B/shaare/$FP\"/>" "$(anon "$B/feed/atom?permalinks")"
+t "ancien /?do=atom" "/feed/atom" "$(loc '/?do=atom')"; t "ancien /?do=rss" "/feed/rss" "$(loc '/?do=rss')"
+t "ancien /?do=rss avec filtres" "/feed/rss?searchtags=livre&nb=all" "$(loc '/?do=rss&searchtags=livre&nb=all')"
+t "ancien /?do=atom&permalinks" "/feed/atom?permalinks" "$(loc '/?do=atom&permalinks')"
+t "ancien /daily-rss" "/feed/rss" "$(loc '/daily-rss')"; t "ancien /?do=dailyrss" "/feed/rss" "$(loc '/?do=dailyrss')"
+t "flux filtré par tag" 1 "$(anon "$B/feed/atom?searchtags=livre" | grep -c '<entry>')"
+t "flux limité par nb" 1 "$(anon "$B/feed/rss?nb=1" | grep -c '<item>')"
+
+# ---------- autres adresses de Shaarli ----------
+for pair in '/?do=daily|/' '/?do=picwall|/' '/daily|/' '/picture-wall|/' '/tags/list|/tags/cloud' '/?do=taglist|/tags/cloud' '/?do=tagcloud|/tags/cloud' \
+            '/remove-tag/x|/' '/links-per-page?nb=50|/' '/untagged-only|/' '/?linksperpage=100|/' '/?linksperpage=100&searchtags=livre|/?searchtags=livre' \
+            '/?do=opensearch|/open-search' '/?do=login|/login' '/?do=tools|/admin/tools' '/?do=addlink|/admin/shaare' '/add-tag/livre|/?searchtags=livre'; do
+    t "ancienne adresse ${pair%%|*}" "${pair##*|}" "$(loc "${pair%%|*}")"
+done
+t "/open-search : description valide" 0 "$(anon "$B/open-search" | php -r '$d=new DOMDocument; echo @$d->loadXML(stream_get_contents(STDIN))?0:1;')"
+has "/open-search : modèle de recherche" 'searchterm={searchTerms}' "$(anon "$B/open-search")"
+t "/tags/cloud répond" 200 "$(code anon "$B/tags/cloud")"
+
 # ---------- sous-dossier ----------
-t "préfixe de sous-dossier exact" "/liensfoo/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liensfoo/x"; require "app/lib.php"; $GLOBALS["__cfg"]=["base_url"=>"https://ex.org/liens","timezone"=>"UTC"]; echo req_path();')"
-t "préfixe de sous-dossier retiré" "/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liens/x"; require "app/lib.php"; $GLOBALS["__cfg"]=["base_url"=>"https://ex.org/liens","timezone"=>"UTC"]; echo req_path();')"
+t "préfixe de sous-dossier exact" "/liensfoo/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liensfoo/x"; require "app/lib.php"; echo req_path("/liens");')"
+t "préfixe de sous-dossier retiré" "/x" "$(php -r '$_SERVER["REQUEST_URI"]="/liens/x"; require "app/lib.php"; echo req_path("/liens");')"
 
 # ---------- contrôle des liens : pas d'accès au réseau interne ----------
 R="$(php -r 'require "app/lib.php"; require "app/checker.php"; foreach(["127.0.0.1","10.0.0.1","192.168.1.1","172.16.0.1","169.254.169.254","100.64.0.1","0.0.0.0","::1","fe80::1","fc00::1","::ffff:127.0.0.1","::ffff:10.0.0.1","224.0.0.1"] as $ip) if(ip_is_public($ip)) echo "$ip "; foreach(["8.8.8.8","2606:4700:4700::1111"] as $ip) if(!ip_is_public($ip)) echo "!$ip ";')"

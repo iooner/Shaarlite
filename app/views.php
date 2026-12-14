@@ -58,6 +58,7 @@ function layout(string $title, string $body, array $o = []): string
         . '<link rel="apple-touch-icon" href="' . e(asset_url('/icon.png')) . '">'
         . '<script src="' . e(asset_url('/theme.js')) . '"></script>'
         . '<link rel="alternate" type="application/atom+xml" title="' . e($site) . '" href="' . e(url('/feed/atom')) . '">'
+        . '<link rel="search" type="application/opensearchdescription+xml" title="' . e($site) . '" href="' . e(url('/open-search')) . '">'
         . '</head><body' . ($min ? ' class="minimal"' : '') . '>' . $header . $banner . '<main>' . $body . '</main>' . $footer . '</body></html>';
 }
 
@@ -211,8 +212,9 @@ function x(?string $s): string
     return htmlspecialchars(preg_replace('/[^\x09\x0A\x0D\x20-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', '', (string) $s) ?? '', ENT_XML1 | ENT_QUOTES, 'UTF-8');
 }
 
-function feed(string $type, array $rows, string $self): string
+function feed(string $type, array $rows, string $self, bool $permalinks = false): string
 {
+    $target = fn(array $l): string => $permalinks ? abs_url('/shaare/' . $l['shorturl']) : abs_link_href($l);
     $site = (string) cfg('title');
     $upd = $rows ? max(array_map(fn($l) => (int) ($l['updated'] ?: $l['created']), $rows)) : time();
     $o = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
@@ -222,7 +224,7 @@ function feed(string $type, array $rows, string $self): string
             . '<updated>' . date(DATE_ATOM, $upd) . '</updated><author><name>' . x($site) . '</name></author>' . "\n";
         foreach ($rows as $l) {
             $perma = abs_url('/shaare/' . $l['shorturl']);
-            $o .= '<entry><title>' . x($l['title']) . '</title><link href="' . x(abs_link_href($l)) . '"/><id>' . x($perma) . '</id>'
+            $o .= '<entry><title>' . x($l['title']) . '</title><link href="' . x($target($l)) . '"/><id>' . x($perma) . '</id>'
                 . '<published>' . date(DATE_ATOM, (int) $l['created']) . '</published>'
                 . '<updated>' . date(DATE_ATOM, (int) ($l['updated'] ?: $l['created'])) . '</updated>'
                 . '<content type="html">' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">Permalien</a></p>') . '</content>';
@@ -238,7 +240,7 @@ function feed(string $type, array $rows, string $self): string
         . '<lastBuildDate>' . date(DATE_RSS, $upd) . '</lastBuildDate>' . "\n";
     foreach ($rows as $l) {
         $perma = abs_url('/shaare/' . $l['shorturl']);
-        $o .= '<item><title>' . x($l['title']) . '</title><link>' . x(abs_link_href($l)) . '</link><guid isPermaLink="true">' . x($perma) . '</guid>'
+        $o .= '<item><title>' . x($l['title']) . '</title><link>' . x($target($l)) . '</link><guid isPermaLink="true">' . x($perma) . '</guid>'
             . '<pubDate>' . date(DATE_RSS, (int) $l['created']) . '</pubDate>'
             . '<description>' . x(rich_text($l['description']) . '<p><a href="' . e($perma) . '">Permalien</a></p>') . '</description>';
         foreach (array_filter(explode(' ', $l['tags'])) as $t) {

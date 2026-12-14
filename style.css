@@ -84,3 +84,5 @@ input.short{max-width:6rem}.actions{margin-top:1rem}
 .card label{display:grid;gap:.25rem;font-size:.9rem;font-weight:600}.card label small{font-weight:400;color:var(--mut)}
 .kv a{color:var(--mut)}.kv a:hover{color:var(--acc);text-decoration:none}.kv a b{color:var(--acc)}
 .theme{display:inline-flex;gap:.2rem;margin-top:.5rem}.theme[hidden]{display:none}.theme button{font-size:.78rem;padding:.1rem .55rem;border-radius:1rem;color:var(--mut)}.theme button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);font-weight:600}
+.redirs{list-style:none;padding:0;margin:.4rem 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.3rem 1rem;font-size:.9rem}.redirs li{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}.redirs form{margin-left:auto}.redirs button{font-size:.8rem;color:var(--mut)}
+.cloud.pick{line-height:2}.cloud.pick sup{color:var(--mut);margin-left:.15rem}.card h2 small{font-weight:400;color:var(--mut)}

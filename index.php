@@ -83,12 +83,16 @@ function route(string $m, string $path): void
         $nb = $_GET['nb'] ?? 50;
         $nb = $nb === 'all' ? 1000 : max(1, min(1000, (int) $nb));
         $tags = normalize_tags(str_param($_GET, 'searchtags', 300));
+        if ($tags && ($canon = canonical_tags($tags)) !== $tags) { // tag renommé : le flux suit
+            redirect(url($path, ['searchtags' => implode(' ', $canon), 'searchterm' => str_param($_GET, 'searchterm', 200),
+                'nb' => isset($_GET['nb']) ? str_param($_GET, 'nb', 5) : null]), 301);
+        }
         [$rows] = find_links(['tags' => $tags, 'term' => str_param($_GET, 'searchterm', 200)], 1, $nb); // flux toujours public
         header('Content-Type: application/' . $mm[1] . '+xml; charset=utf-8');
-        echo feed($mm[1], $rows, abs_url($path));
+        echo feed($mm[1], $rows, abs_url($path), isset($_GET['permalinks'])); // ?permalinks : comme Shaarli, les entrées pointent vers le permalien
         return;
     }
-    if ($get && ($path === '/tags/cloud' || $path === '/tags/list' || $path === '/tags')) {
+    if ($get && ($path === '/tags/cloud' || $path === '/tags')) {
         public_cache();
         $admin = is_admin();
         $rows = q('SELECT MIN(t.tag) tag, COUNT(*) n FROM tags t JOIN links l ON l.id=t.link_id '
@@ -123,6 +127,22 @@ function route(string $m, string $path): void
     }
     if ($get && in_array($path, ['/daily', '/picture-wall', '/picwall'], true)) {
         redirect(url('/'), 301);
+    }
+    if ($get && $path === '/open-search') { // même adresse que Shaarli : recherche du site depuis la barre du navigateur
+        public_cache();
+        header('Content-Type: application/opensearchdescription+xml; charset=utf-8');
+        echo '<?xml version="1.0" encoding="UTF-8"?><OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">'
+            . '<ShortName>' . x(mb_substr((string) cfg('title'), 0, 16)) . '</ShortName><Description>' . x((string) cfg('title')) . '</Description>'
+            . '<InputEncoding>UTF-8</InputEncoding><Image width="180" height="180" type="image/png">' . x(abs_url('/icon.png')) . '</Image>'
+            . '<Url type="text/html" template="' . x(abs_url('/')) . '?searchterm={searchTerms}"/>'
+            . '<Url type="application/atom+xml" template="' . x(abs_url('/feed/atom')) . '?searchterm={searchTerms}"/></OpenSearchDescription>';
+        return;
+    }
+    if ($get && (preg_match('~^/remove-tag/.+$~', $path) || in_array($path, ['/links-per-page', '/untagged-only', '/tags/list'], true))) {
+        redirect(url($path === '/tags/list' ? '/tags/cloud' : '/'), 301); // filtres de session de Shaarli, sans équivalent ici
+    }
+    if ($get && $path === '/daily-rss') { // résumé quotidien de Shaarli : remplacé par le flux RSS
+        redirect(url('/feed/rss'), 301);
     }
 
     /* ---------- connexion ---------- */
@@ -251,6 +271,11 @@ function route(string $m, string $path): void
         page_import();
         return;
     }
+    if ($path === '/admin/tags') {
+        require_admin();
+        page_tags(!$get);
+        return;
+    }
     if ($path === '/admin/settings') {
         require_admin();
         page_settings(!$get);
@@ -309,8 +334,12 @@ function home(): void
         redirect(url('/admin/shaare') . '?' . $qs, 302);
     }
     $do = str_param($_GET, 'do', 20);
-    if ($do === 'rss' || $do === 'atom') {
-        redirect(url('/feed/' . $do), 301);
+    if ($do === 'rss' || $do === 'atom') { // très anciens flux Shaarli : mêmes filtres, nouvelle adresse
+        redirect(url('/feed/' . $do, ['searchtags' => str_param($_GET, 'searchtags', 300), 'searchterm' => str_param($_GET, 'searchterm', 200),
+            'nb' => isset($_GET['nb']) ? str_param($_GET, 'nb', 5) : null]) . (isset($_GET['permalinks']) ? (count(array_intersect_key($_GET, ['searchtags' => 1, 'searchterm' => 1, 'nb' => 1])) ? '&' : '?') . 'permalinks' : ''), 301);
+    }
+    if ($do === 'dailyrss') {
+        redirect(url('/feed/rss'), 301);
     }
     if ($do === 'login') {
         redirect(url('/login'), 302);
@@ -318,11 +347,26 @@ function home(): void
     if ($do === 'tagcloud' || $do === 'taglist') {
         redirect(url('/tags/cloud'), 301);
     }
+    if ($do === 'opensearch') {
+        redirect(url('/open-search'), 301);
+    }
+    if (in_array($do, ['daily', 'picwall'], true)) { // pages de Shaarli sans équivalent : retour à l'accueil
+        redirect(url('/'), 301);
+    }
+    if (in_array($do, ['tools', 'configure', 'addlink', 'changepasswd', 'changetag', 'import', 'export', 'pluginadmin', 'logout'], true)) {
+        redirect(url($do === 'addlink' ? '/admin/shaare' : '/admin/tools'), 302);
+    }
+    if (isset($_GET['linksperpage']) || isset($_GET['untaggedonly'])) { // anciens réglages d'affichage passés dans l'adresse
+        redirect(url('/', ['searchtags' => str_param($_GET, 'searchtags', 300), 'searchterm' => str_param($_GET, 'searchterm', 200)]), 301);
+    }
 
     public_cache();
     $admin = is_admin();
     $term = trim(str_param($_GET, 'searchterm', 200));
     $tags = normalize_tags(str_param($_GET, 'searchtags', 300));
+    if ($tags && ($canon = canonical_tags($tags)) !== $tags) { // tag renommé, fusionné ou écrit avec une autre casse
+        redirect(url('/', ['searchtags' => implode(' ', $canon), 'searchterm' => $term]), 301);
+    }
     $flagged = $admin && !empty($_GET['flagged']);
     $vis = $admin && in_array(str_param($_GET, 'visibility', 10), ['private', 'public'], true) ? str_param($_GET, 'visibility', 10) : '';
     $notes = $admin && !empty($_GET['notes']);

@@ -16,17 +16,10 @@ function ask(string $label, string $default = ''): string
 }
 function ask_secret(string $label): string
 {
-    echo $label . ' : ';
-    $tty = stream_isatty(STDIN);
-    if ($tty) {
-        shell_exec('stty -echo');
-    }
-    $v = rtrim((string) fgets(STDIN), "\r\n");
-    if ($tty) {
-        shell_exec('stty echo');
-        echo "\n";
-    }
-    return $v;
+    // Saisie visible : aucune commande système n'est lancée. Pour ne rien afficher, passez le mot de passe
+    // par la variable d'environnement SHAARLITE_PASSWORD.
+    echo $label . ' (la saisie reste visible à l\'écran) : ';
+    return rtrim((string) fgets(STDIN), "\r\n");
 }
 
 $c['title'] = ask('Titre du site', $c['title'] ?? 'Mes liens');

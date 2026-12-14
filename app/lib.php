@@ -26,16 +26,24 @@ function is_installed(): bool
     return is_file(data_dir() . '/config.php');
 }
 
+/** Toute la configuration (null avant l'installation). $reload : la relire après une écriture. */
+function config_all(bool $reload = false): ?array
+{
+    static $c = null;
+    if ($reload) {
+        $c = null;
+    }
+    if ($c === null && is_installed()) {
+        $c = require data_dir() . '/config.php';
+        date_default_timezone_set($c['timezone'] ?? 'UTC');
+    }
+    return $c;
+}
+
 function cfg(string $k, mixed $default = null): mixed
 {
-    if (!isset($GLOBALS['__cfg'])) {
-        if (!is_installed()) {
-            return $default; // avant l'installation : valeurs par défaut uniquement
-        }
-        $GLOBALS['__cfg'] = require data_dir() . '/config.php';
-        date_default_timezone_set($GLOBALS['__cfg']['timezone'] ?? 'UTC');
-    }
-    return $GLOBALS['__cfg'][$k] ?? $default;
+    $c = config_all();
+    return $c === null ? $default : ($c[$k] ?? $default); // avant l'installation : valeurs par défaut uniquement
 }
 
 /** Écrit la configuration de façon atomique. $exclusive : échoue si elle existe déjà (installation). */
@@ -73,7 +81,7 @@ function config_write(array $c, bool $exclusive = false): bool
     if (function_exists('opcache_invalidate')) {
         @opcache_invalidate($file, true);
     }
-    unset($GLOBALS['__cfg']);
+    config_all(true);
     return true;
 }
 
@@ -189,6 +197,7 @@ CREATE TABLE IF NOT EXISTS tags(
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS tags_link ON tags(link_id);
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS tag_redirect(old TEXT PRIMARY KEY COLLATE NOCASE, new TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS login_fail(ip TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS login_fail_ip ON login_fail(ip);
 SQL);
@@ -275,6 +284,107 @@ function normalize_tags(string|array $tags): array
         $out[mb_strtolower($t)] ??= $t;
     }
     return array_values($out);
+}
+
+/** Nouveau nom d'un tag renommé ou fusionné, ou null. La table est créée au besoin (installations plus anciennes). */
+function tag_redirect_target(string $tag): ?string
+{
+    try {
+        $v = q('SELECT new FROM tag_redirect WHERE old=?', [$tag])->fetchColumn();
+    } catch (PDOException $ex) {
+        db_init();
+        $v = q('SELECT new FROM tag_redirect WHERE old=?', [$tag])->fetchColumn();
+    }
+    return $v === false ? null : (string) $v;
+}
+
+/**
+ * Forme de référence d'une liste de tags demandée dans une adresse :
+ * - un tag encore utilisé garde son nom, avec la casse enregistrée ;
+ * - un tag disparu (renommé, fusionné) est remplacé par sa cible dans tag_redirect.
+ * Si le résultat diffère de la demande, l'appelant redirige en 301 : les anciennes adresses restent valables.
+ */
+function canonical_tags(array $tags): array
+{
+    $out = [];
+    foreach ($tags as $t) {
+        $cur = [$t];
+        $seen = [mb_strtolower($t) => true];
+        for ($hop = 0; $hop < 6; $hop++) { // chaînes de renommages
+            $next = [];
+            $changed = false;
+            foreach ($cur as $c) {
+                $stored = q('SELECT MIN(tag) FROM tags WHERE tag=?', [$c])->fetchColumn();
+                if (is_string($stored) && $stored !== '') {
+                    $next[] = $stored;
+                } elseif (($to = tag_redirect_target($c)) !== null && ($new = normalize_tags($to))) {
+                    foreach ($new as $n) {
+                        if (isset($seen[mb_strtolower($n)])) {
+                            $cur = [$t]; // redirections en boucle : on garde le tag demandé, sans rediriger
+                            break 3;
+                        }
+                        $seen[mb_strtolower($n)] = true;
+                        $next[] = $n;
+                    }
+                    $changed = true;
+                } else {
+                    $next[] = $c;
+                }
+            }
+            $cur = $next;
+            if (!$changed) {
+                break;
+            }
+            if ($hop === 5) {
+                $cur = [$t]; // chaîne trop longue : même prudence
+            }
+        }
+        foreach ($cur as $c) {
+            $out[mb_strtolower($c)] ??= $c;
+        }
+    }
+    return array_values($out);
+}
+
+/**
+ * Renomme un tag sur tous les liens. Si le nouveau nom existe déjà, les deux tags sont fusionnés.
+ * L'ancien nom est mémorisé dans tag_redirect : les adresses qui le demandent redirigent vers le nouveau.
+ * @return int nombre de liens modifiés
+ */
+function rename_tag(string $old, string $new): int
+{
+    $pdo = db();
+    $oldKey = mb_strtolower($old);
+    $pdo->beginTransaction();
+    try {
+        $n = 0;
+        foreach (q('SELECT l.id, l.tags FROM links l JOIN tags t ON t.link_id=l.id WHERE t.tag=?', [$old])->fetchAll() as $l) {
+            $tags = [];
+            foreach (array_filter(explode(' ', (string) $l['tags']), 'strlen') as $t) {
+                $t = mb_strtolower($t) === $oldKey ? $new : $t;
+                $tags[mb_strtolower($t)] ??= $t; // fusion : pas de doublon sur un même lien
+            }
+            if (isset($tags[mb_strtolower($new)])) {
+                $tags[mb_strtolower($new)] = $new;
+            }
+            $tags = array_values($tags);
+            q('UPDATE links SET tags=? WHERE id=?', [implode(' ', $tags), $l['id']]);
+            set_tags((int) $l['id'], $tags);
+            $n++;
+        }
+        tag_redirect_target($old); // crée la table si l'installation est plus ancienne
+        q('DELETE FROM tag_redirect WHERE old=?', [$new]); // le nouveau nom est vivant : il ne redirige plus nulle part
+        if ($oldKey !== mb_strtolower($new)) {
+            q('UPDATE tag_redirect SET new=? WHERE new=? COLLATE NOCASE', [$new, $old]); // d'anciens renommages suivent
+            q('INSERT INTO tag_redirect(old,new) VALUES(?,?) ON CONFLICT(old) DO UPDATE SET new=excluded.new', [$old, $new]);
+        }
+        bump_rev();
+        $pdo->commit();
+        return $n;
+    } catch (Throwable $ex) {
+        $pdo->rollBack();
+        throw $ex;
+    }
 }
 
 function set_tags(int $id, array $tags): void
@@ -682,11 +792,11 @@ function security_headers(): void
 }
 
 /** Chemin demandé, relatif à la racine de l'appli. */
-function req_path(): string
+function req_path(?string $basePath = null): string
 {
     $raw = strtok((string) ($_SERVER['REQUEST_URI'] ?? '/'), '?') ?: '/';
     $path = rawurldecode($raw);
-    $basePath = base_path();
+    $basePath ??= base_path();
     if ($basePath !== '' && ($path === $basePath || str_starts_with($path, $basePath . '/'))) {
         $path = substr($path, strlen($basePath));
     }

@@ -310,6 +310,7 @@ function admin_tabs(string $current): string
     $n = (int) q('SELECT COUNT(*) FROM links WHERE flagged=1')->fetchColumn();
     $tabs = [
         'tools' => ['Outils', url('/admin/tools')],
+        'tags' => ['Tags', url('/admin/tags')],
         'settings' => ['Réglages', url('/admin/settings')],
         'security' => ['Sécurité', url('/admin/security')],
         'flagged' => ['À vérifier' . ($n ? ' <b class="count">' . $n . '</b>' : ''), url('/', ['flagged' => 1])],
@@ -391,7 +392,7 @@ function page_tools(string $flash = ''): void
         $h .= '</select></label>';
     }
     $h .= '<p><button class="primary">Importer</button> <a href="' . e(url('/admin/welcome')) . '">Assistant pas à pas</a></p></form>'
-        . '<p class="hint">' . e((string) ini_get('upload_max_filesize')) . ' maximum par envoi sur ce serveur'
+        . '<p class="hint">' . e(upload_limit()) . ' maximum par envoi sur ce serveur'
         . ($files ? '.' : '. Fichier plus gros ? Déposez-le par FTP dans <code>data/import/</code>, il apparaîtra ici.') . '</p></section>';
 
     // exporter
@@ -439,7 +440,7 @@ function page_welcome(string $flash = '', bool $done = false): void
         . csrf_field() . '<input type="hidden" name="from" value="welcome">'
         . '<label>' . $label . '<input type="file" name="file" accept="' . $accept . '" required></label>'
         . '<p><button class="primary">Importer</button></p></form>';
-    $max = e((string) ini_get('upload_max_filesize'));
+    $max = e(upload_limit());
     $h .= '<section class="choice"><h2>Je viens de Shaarli</h2>'
         . '<p>Envoyez le fichier <code>datastore.php</code>. Il se trouve dans le dossier <code>data</code> de votre Shaarli : récupérez-le par FTP ou avec le gestionnaire de fichiers de votre hébergeur. '
         . 'Tout est repris : liens publics et privés, tags, dates et permaliens, donc vos adresses déjà référencées restent valides.</p>'
@@ -451,6 +452,22 @@ function page_welcome(string $flash = '', bool $done = false): void
         . '<p><a class="btn" href="' . e(url('/admin/tools')) . '">Passer cette étape</a> Vous pourrez importer plus tard depuis Outils.</p></section>'
         . '<p><small>Taille maximale d’envoi sur ce serveur : ' . $max . '. Au-delà, déposez le fichier dans <code>data/import/</code> et importez-le depuis Outils.</small></p>';
     echo layout('Vos liens', $h, ['noindex' => true]);
+}
+
+/** Taille maximale d'un envoi, lue dans la configuration PHP du serveur : la plus petite des deux limites qui s'appliquent. */
+function upload_limit(): string
+{
+    $bytes = function (string $v): int {
+        $n = (int) $v;
+        return match (strtolower(substr(trim($v), -1))) { 'g' => $n << 30, 'm' => $n << 20, 'k' => $n << 10, default => $n };
+    };
+    $up = (string) ini_get('upload_max_filesize');
+    $post = (string) ini_get('post_max_size');
+    $b = $bytes($up);
+    if ($bytes($post) > 0 && $bytes($post) < $b) { // post_max_size à 0 = pas de limite
+        $b = $bytes($post);
+    }
+    return $b >= 1 << 20 ? round($b / (1 << 20), 1) . ' Mo' : max(1, (int) round($b / 1024)) . ' Ko';
 }
 
 /* ---------- import ---------- */
@@ -471,7 +488,7 @@ function page_import(): void
         $raw = (string) file_get_contents((string) $f['tmp_name']);
         $name = (string) $f['name'];
     } elseif (is_array($f) && in_array($f['error'] ?? 0, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
-        $back('Fichier refusé par le serveur : il dépasse la taille autorisée (' . ini_get('upload_max_filesize') . '). Déposez-le dans data/import/ par FTP, puis importez-le depuis Outils.');
+        $back('Fichier refusé par le serveur : il dépasse la taille autorisée (' . upload_limit() . '). Déposez-le dans data/import/ par FTP, puis importez-le depuis Outils.');
         return;
     } elseif (($sf = str_param($_POST, 'server_file', 200)) !== '') {
         $path = data_dir() . '/import/' . basename($sf); // basename : jamais hors de data/import/
@@ -499,11 +516,89 @@ function page_import(): void
     $back($msg, true);
 }
 
+/* ---------- tags : renommer, fusionner ---------- */
+
+function page_tags(bool $post): void
+{
+    $ok = '';
+    $err = '';
+    $old = trim(str_param($post ? $_POST : $_GET, $post ? 'old' : 'tag', 60));
+    $new = '';
+    if ($post && str_param($_POST, 'do', 20) === 'forget') { // retirer une redirection
+        tag_redirect_target('');
+        q('DELETE FROM tag_redirect WHERE old=?', [$old]);
+        bump_rev();
+        $ok = 'Redirection de « ' . $old . ' » retirée.';
+        $old = '';
+    } elseif ($post) {
+        $new = trim(str_param($_POST, 'new', 200));
+        $clean = normalize_tags($new);
+        $stored = $old === '' ? false : q('SELECT MIN(tag) FROM tags WHERE tag=?', [$old])->fetchColumn();
+        if (!is_string($stored) || $stored === '') {
+            $err = 'Le tag « ' . $old . ' » n’existe pas.';
+        } elseif (count($clean) !== 1) {
+            $err = 'Indiquez un seul tag comme nouveau nom, sans espace ni virgule.';
+        } elseif ($clean[0] === $stored && (int) q('SELECT COUNT(DISTINCT tag COLLATE BINARY) FROM tags WHERE tag=?', [$old])->fetchColumn() < 2) {
+            $err = 'Le nouveau nom est identique à l’ancien.';
+        } else {
+            $merge = mb_strtolower($clean[0]) !== mb_strtolower($stored)
+                && (bool) q('SELECT 1 FROM tags WHERE tag=? LIMIT 1', [$clean[0]])->fetchColumn();
+            $n = rename_tag($stored, $clean[0]);
+            $ok = '« ' . $stored . ' » ' . ($merge ? 'fusionné avec' : 'renommé en') . ' « ' . $clean[0] . ' » sur ' . $n . ' lien' . ($n > 1 ? 's' : '') . '.'
+                . (mb_strtolower($clean[0]) !== mb_strtolower($stored) ? ' Les anciennes adresses redirigent vers le nouveau tag.' : '');
+            $old = $new = '';
+        }
+    }
+    $tags = q('SELECT MIN(t.tag) tag, COUNT(*) n FROM tags t GROUP BY t.tag COLLATE NOCASE ORDER BY t.tag COLLATE NOCASE')->fetchAll();
+    tag_redirect_target('');
+    $redirs = q('SELECT old, new FROM tag_redirect ORDER BY old COLLATE NOCASE')->fetchAll();
+
+    $h = admin_tabs('tags');
+    if ($ok !== '') {
+        $h .= '<p class="notice">' . e($ok) . '</p>';
+    }
+    if ($err !== '') {
+        $h .= '<p class="notice warn">' . e($err) . '</p>';
+    }
+    $list = '<datalist id="taglist">';
+    foreach ($tags as $t) {
+        $list .= '<option value="' . e($t['tag']) . '">';
+    }
+    $list .= '</datalist>';
+    $h .= '<div class="cards"><section class="card form wide"><h2>Renommer ou fusionner un tag</h2>'
+        . '<p class="hint">Donnez un nouveau nom pour renommer. Si ce nom est déjà celui d’un autre tag, les deux sont fusionnés. '
+        . 'Dans les deux cas, les adresses de l’ancien tag (pages et flux) redirigent vers le nouveau : rien n’est perdu côté moteurs de recherche.</p>'
+        . '<form method="post" action="' . e(url('/admin/tags')) . '">' . csrf_field() . $list . '<div class="cols">'
+        . '<label>Tag actuel<input type="text" name="old" list="taglist" value="' . e($old) . '" autocapitalize="off" autocomplete="off" required></label>'
+        . '<label>Nouveau nom<input type="text" name="new" list="taglist" value="' . e($new) . '" autocapitalize="off" autocomplete="off" maxlength="60" required></label>'
+        . '</div><p><button class="primary">Renommer</button></p></form></section>';
+
+    $h .= '<section class="card wide"><h2>Redirections en place <small>(' . count($redirs) . ')</small></h2>';
+    if (!$redirs) {
+        $h .= '<p class="hint">Aucune pour le moment. Chaque renommage ou fusion en crée une.</p>';
+    } else {
+        $h .= '<p class="hint">Retirer une redirection ne modifie aucun lien : l’ancienne adresse affichera simplement « aucun lien ».</p><ul class="redirs">';
+        foreach ($redirs as $r) {
+            $h .= '<li><span class="tag">' . e($r['old']) . '</span> → <a class="tag" href="' . e(url('/', ['searchtags' => $r['new']])) . '">' . e($r['new']) . '</a>'
+                . '<form method="post" action="' . e(url('/admin/tags')) . '">' . csrf_field() . '<input type="hidden" name="old" value="' . e($r['old']) . '">'
+                . '<button class="linklike" name="do" value="forget">retirer</button></form></li>';
+        }
+        $h .= '</ul>';
+    }
+    $h .= '</section><section class="card wide"><h2>Tous les tags <small>(' . count($tags) . ')</small></h2>'
+        . '<p class="hint">Cliquez sur un tag pour le placer dans le formulaire.</p><p class="cloud pick">';
+    foreach ($tags as $t) {
+        $h .= '<a class="tag" href="' . e(url('/admin/tags', ['tag' => $t['tag']])) . '">' . e($t['tag']) . '<sup>' . (int) $t['n'] . '</sup></a> ';
+    }
+    $h .= '</p></section></div>';
+    echo layout('Tags', $h, ['noindex' => true]);
+}
+
 /* ---------- réglages ---------- */
 
 function page_settings(bool $post): void
 {
-    $c = $GLOBALS['__cfg'] ?? [];
+    $c = config_all() ?? [];
     $msg = [];
     $ok = '';
     if ($post) {
@@ -554,7 +649,7 @@ function page_settings(bool $post): void
                     }
                 }
                 cfg('title'); // recharge
-                $c = $GLOBALS['__cfg'];
+                $c = config_all(true) ?? [];
                 bump_rev();
                 $ok = 'Réglages enregistrés.';
             } else {
