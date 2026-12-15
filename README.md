@@ -17,7 +17,7 @@ your links, tags and permalinks carry over as they are, and nothing already inde
 - **Careful**: dead-link checking, archive.org copies, a security check at install.
 - **Yours**: your data lives in one file you can back up or take with you.
 
-> The interface ships in French and English; more languages can be added (see Translations).
+> The interface ships in six languages — French, English, Spanish, Italian, German and Dutch — and more can be added (see Translations).
 
 ## Why start from scratch?
 
@@ -103,7 +103,7 @@ In the add and edit forms, the tag field shows each tag as a removable bubble.
 
 ## Translations
 
-The interface ships in French and English; the admin picks the language in the settings. Each language is one JSON file in `app/lang/`, with French as the reference. Adding a language is just copying `fr.json`, translating the values and opening a pull request — it then appears in the settings on its own. See `app/lang/README.md`; `php bin/lang.php` checks a file for missing or unknown keys.
+The interface ships in six languages — French, English, Spanish, Italian, German and Dutch. The admin picks the language in the settings, and the installer follows the browser's language. Each language is one JSON file in `app/lang/`; French is the reference that defines every key, and a missing key falls back to English, so a partial translation stays usable. Adding a language is just copying `fr.json`, translating the values and opening a pull request — it then appears in the settings on its own. See `app/lang/README.md`; `php bin/lang.php` checks a file and reports how complete it is.
 
 ## Updates
 

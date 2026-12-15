@@ -18,6 +18,8 @@ liens, vos tags et vos permaliens sont repris tels quels, et rien de ce qui est 
 - **Soigneux** : contrôle des liens morts, copies archive.org, vérification de sécurité à l'installation.
 - **À vous** : vos données restent dans un fichier que vous pouvez sauvegarder ou emporter.
 
+> L'interface est fournie en six langues — français, anglais, espagnol, italien, allemand et néerlandais — et d'autres peuvent être ajoutées (voir Traductions).
+
 ## Pourquoi repartir de zéro ?
 
 Shaarlite est né d'un Shaarli installé en 2013, arrivé à plus de 5 000 liens. L'objectif était de le
@@ -106,7 +108,7 @@ Dans les formulaires d'ajout et d'édition, le champ des tags affiche chaque tag
 
 ## Traductions
 
-L'interface est fournie en français et en anglais ; l'administrateur choisit la langue dans les réglages. Chaque langue est un fichier JSON dans `app/lang/`, le français servant de référence. Ajouter une langue revient à copier `fr.json`, traduire les valeurs et ouvrir une pull request — elle apparaît alors seule dans les réglages. Voir `app/lang/README.md` ; `php bin/lang.php` vérifie qu'un fichier n'a ni clé manquante ni clé inconnue.
+L'interface est fournie en six langues : français, anglais, espagnol, italien, allemand et néerlandais. L'administrateur choisit la langue dans les réglages, et l'installateur suit celle du navigateur. Chaque langue est un fichier JSON dans `app/lang/` ; le français est la référence qui définit toutes les clés, et une clé absente retombe sur l'anglais, donc une traduction partielle reste utilisable. Ajouter une langue revient à copier `fr.json`, traduire les valeurs et ouvrir une pull request — elle apparaît alors seule dans les réglages. Voir `app/lang/README.md` ; `php bin/lang.php` contrôle un fichier et indique son taux de complétude.
 
 ## Mises à jour
 
