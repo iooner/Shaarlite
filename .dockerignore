@@ -1,0 +1,10 @@
+.git
+.github
+.gitignore
+tests
+data
+*.md
+.DS_Store
+Dockerfile
+docker-compose.yml
+.dockerignore

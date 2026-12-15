@@ -24,7 +24,7 @@ jobs:
           STAGE="$RUNNER_TEMP/shaarlite"
           mkdir -p "$STAGE"
           cp -a . "$STAGE"
-          rm -rf "$STAGE/.git" "$STAGE/.github" "$STAGE/tests" "$STAGE/.gitignore"
+          rm -rf "$STAGE/.git" "$STAGE/.github" "$STAGE/tests" "$STAGE/.gitignore" "$STAGE/Dockerfile" "$STAGE/docker-compose.yml" "$STAGE/.dockerignore"
           find "$STAGE" -name '.DS_Store' -delete
           ( cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/shaarlite-${TAG}.zip" shaarlite )
           unzip -l "shaarlite-${TAG}.zip"

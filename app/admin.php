@@ -422,6 +422,23 @@ function page_tools(string $flash = '', bool $error = false): void
         . '<p class="hint">' . (cfg('update_check') ? ($last ? t('tools.last_check', ['date' => e(fmt_date($last))]) : t('tools.not_checked'))
             : t('tools.update_disabled', ['settings' => '<a href="' . e(url('/admin/settings')) . '">' . t('tools.settings_word') . '</a>'])) . '</p></section>';
 
+    // sauvegardes créées par les mises à jour
+    $backups = list_backups();
+    if ($backups) {
+        $h .= '<section class="card"><h2>' . t('tools.backups_title') . '</h2>'
+            . '<p class="hint">' . t('tools.backups_hint') . '</p><ul class="backups">';
+        foreach ($backups as $b) {
+            $h .= '<li><span>' . e($b['name']) . ' <small>(' . human_size($b['size']) . ')</small></span>'
+                . '<details class="del"><summary>' . t('form.delete') . '</summary>'
+                . '<form method="post" action="' . e(url('/admin/backups')) . '">' . csrf_field()
+                . '<input type="hidden" name="name" value="' . e($b['name']) . '">'
+                . '<button class="linklike">' . t('link.delete_confirm') . '</button></form></details></li>';
+        }
+        $h .= '</ul><p><details class="del"><summary>' . t('tools.backups_clear') . '</summary>'
+            . '<form method="post" action="' . e(url('/admin/backups')) . '">' . csrf_field()
+            . '<input type="hidden" name="do" value="clear"><button class="linklike">' . t('link.delete_confirm') . '</button></form></details></p></section>';
+    }
+
     // sécurité
     $h .= '<section class="card"><h2>' . t('tab.security') . '</h2><p>' . t('tools.sec_data') . ' <b class="' . ($exp === '1' ? 'bad' : ($exp === '0' ? 'good' : '')) . '">'
         . ['1' => t('tools.exposed'), '0' => t('tools.protected'), '?' => t('tools.unverified')][$exp] . '</b></p>'
@@ -483,6 +500,26 @@ function page_welcome(string $flash = '', bool $done = false): void
 }
 
 /** Taille maximale d'un envoi, lue dans la configuration PHP du serveur : la plus petite des deux limites qui s'appliquent. */
+// Sauvegardes présentes dans data/backup/ (créées par les mises à jour), plus récentes d'abord.
+function list_backups(): array
+{
+    $out = [];
+    foreach (array_filter(glob(data_dir() . '/backup/*') ?: [], 'is_dir') as $dir) {
+        $size = 0;
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $f) {
+            $size += $f->isFile() ? $f->getSize() : 0;
+        }
+        $out[] = ['name' => basename($dir), 'mtime' => (int) filemtime($dir), 'size' => $size];
+    }
+    usort($out, fn($a, $b) => $b['mtime'] <=> $a['mtime']);
+    return $out;
+}
+
+function human_size(int $b): string
+{
+    return $b >= 1 << 20 ? round($b / (1 << 20), 1) . ' MB' : max(1, (int) round($b / 1024)) . ' KB';
+}
+
 function upload_limit(): string
 {
     $bytes = function (string $v): int {

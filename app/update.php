@@ -145,7 +145,7 @@ function update_plan(ZipArchive $zip, string $version): array
         if (count($parts) > 4) {
             throw new RuntimeException('archive anormale (dossiers trop profonds).');
         }
-        if (in_array($parts[0], ['data', 'data-path.php', '.git', '.github', 'tests'], true)) {
+        if (in_array($parts[0], ['data', 'data-path.php', '.git', '.github', 'tests', 'Dockerfile', 'docker-compose.yml', '.dockerignore'], true)) {
             continue; // jamais touché par une mise à jour
         }
         $total += (int) $st['size'];
@@ -196,6 +196,20 @@ function update_backup(array $plan): string
         update_rmdir($old);
     }
     return $dir;
+}
+
+// Supprime une sauvegarde par son nom (dossier direct de data/backup/). Renvoie true si elle existait.
+function delete_backup(string $name): bool
+{
+    if ($name === '' || strpbrk($name, "/\\") !== false || str_contains($name, '..')) {
+        return false;
+    }
+    $dir = data_dir() . '/backup/' . $name;
+    if (!is_dir($dir)) {
+        return false;
+    }
+    update_rmdir($dir);
+    return true;
 }
 
 function update_rmdir(string $dir): void

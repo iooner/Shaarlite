@@ -354,6 +354,23 @@ function route(string $m, string $path): void
         page_tools($m, in_array($m, [t('update.check_no_curl'), t('update.check_no_response'), t('update.check_bad_response')], true));
         return;
     }
+    if (!$get && $path === '/admin/backups') { // supprimer une sauvegarde, ou toutes
+        require_admin();
+        require_once __DIR__ . '/app/update.php';
+        if (($_POST['do'] ?? '') === 'clear') {
+            $n = 0;
+            foreach (list_backups() as $b) {
+                if (delete_backup($b['name'])) {
+                    $n++;
+                }
+            }
+            page_tools(t($n > 1 ? 'backup.cleared_other' : 'backup.cleared_one', ['n' => $n]));
+        } else {
+            $ok = delete_backup(str_param($_POST, 'name', 200));
+            page_tools($ok ? t('backup.deleted') : t('backup.not_found'), !$ok);
+        }
+        return;
+    }
     if ($get && $path === '/admin/security') {
         require_admin();
         page_security();

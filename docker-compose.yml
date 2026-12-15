@@ -1,0 +1,16 @@
+# Shaarlite sous Docker. Lancer : docker compose up -d  →  http://localhost:8080
+# Les données (config + base) vivent dans le volume « shaarlite-data » et survivent
+# aux reconstructions. Pour les garder dans un dossier du host, remplacer la ligne
+# du volume par :  - ./data:/var/www/html/data  (le dossier doit être inscriptible).
+services:
+  shaarlite:
+    build: .
+    image: shaarlite
+    ports:
+      - "8080:80"
+    volumes:
+      - shaarlite-data:/var/www/html/data
+    restart: unless-stopped
+
+volumes:
+  shaarlite-data:

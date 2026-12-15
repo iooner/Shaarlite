@@ -111,9 +111,13 @@ If you ask for it (a box ticked at setup, changeable in the settings), Shaarlite
 new version has been published on GitHub. When there is one, a banner is shown to the logged-in administrator
 with a link to the release notes. Nothing is ever downloaded or installed automatically.
 
-**One-click update.** From *Admin → Tools → Version*, the button installs the new version after asking for your password. Before replacing anything, the current code, the configuration and the database are copied to `data/backup/` (the last three are kept); your data folder is never written to. The archive is downloaded over HTTPS from this repository's release only, its SHA-256 is checked against the one GitHub publishes, and if anything fails midway the previous files are put back. It needs the PHP `curl` and `zip` extensions and files writable by the web server; otherwise, replace the files by hand as before.
+**One-click update.** From *Admin → Tools → Version*, the button installs the new version after asking for your password. Before replacing anything, the current code, the configuration and the database are copied to `data/backup/` (the last three are kept); your data folder is never written to. The archive is downloaded over HTTPS from this repository's release only, its SHA-256 is checked against the one GitHub publishes, and if anything fails midway the previous files are put back. It needs the PHP `curl` and `zip` extensions and files writable by the web server; otherwise, replace the files by hand as before. These backups can be listed and deleted from *Tools → Backups*.
 
 To update: replace the files with those of the new version, **without touching the `data/` folder**.
+
+## Docker
+
+To run Shaarlite in a container: `docker compose up -d`, then open `http://localhost:8080`. The data (configuration and database) lives in the `shaarlite-data` volume and survives rebuilds; to keep it in a host folder instead, see the comment in `docker-compose.yml`. Under Docker, update by rebuilding the image rather than with the one-click updater. The `Dockerfile`, `docker-compose.yml` and `.dockerignore` are not part of a normal install and are excluded from the release archive.
 
 ## Link checking
 
