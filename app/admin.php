@@ -688,6 +688,9 @@ function page_settings(bool $post): void
         }
         $new['auto_check'] = empty($_POST['auto_check']) ? 0 : 1;
         $new['noindex'] = empty($_POST['noindex']) ? 0 : 1;
+        $new['head_code'] = trim((string) ($_POST['head_code'] ?? ''));
+        $hosts = preg_split('/\s+/', (string) ($_POST['csp_hosts'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+        $new['csp_hosts'] = implode(' ', array_filter($hosts, fn($h) => (bool) preg_match('#^https?://[a-z0-9.-]+(:\d+)?$#i', $h)));
         $new['update_check'] = empty($_POST['update_check']) ? 0 : 1;
         if (!valid_base_url($new['base_url'])) {
             $msg[] = t('err.bad_base_url');
@@ -734,7 +737,7 @@ function page_settings(bool $post): void
                 $msg[] = t('err.config_write');
             }
         } else {
-            $c = array_merge($c, array_intersect_key($new, array_flip(['title', 'base_url', 'timezone', 'per_page', 'lang', 'default_private', 'links_new_tab', 'count_hits', 'public_hits', 'accent_light', 'accent_dark', 'auto_check', 'noindex', 'update_check'])));
+            $c = array_merge($c, array_intersect_key($new, array_flip(['title', 'base_url', 'timezone', 'per_page', 'lang', 'default_private', 'links_new_tab', 'count_hits', 'public_hits', 'accent_light', 'accent_dark', 'auto_check', 'noindex', 'update_check', 'head_code', 'csp_hosts'])));
         }
     }
     $h = admin_tabs('settings');
@@ -770,6 +773,11 @@ function page_settings(bool $post): void
         . '<div class="colors"><label>' . t('settings.accent_light') . '<input type="color" name="accent_light" value="' . e(($c['accent_light'] ?? '') ?: '#0b6e4f') . '"></label>'
         . '<label>' . t('settings.accent_dark') . '<input type="color" name="accent_dark" value="' . e(($c['accent_dark'] ?? '') ?: '#5fc9a0') . '"></label>'
         . '<label class="opt"><input type="checkbox" name="accent_reset" value="1"><span>' . t('settings.accent_reset') . '</span></label></div></section>'
+        . '<section class="card form wide"><h2>' . t('settings.advanced') . '</h2>'
+        . '<label>' . t('settings.head_code') . ' <small>' . t('settings.head_code_h') . '</small>'
+        . '<textarea name="head_code" rows="4" spellcheck="false">' . e((string) ($c['head_code'] ?? '')) . '</textarea></label>'
+        . '<label>' . t('settings.csp_hosts') . ' <small>' . t('settings.csp_hosts_h') . '</small>'
+        . '<input type="text" name="csp_hosts" value="' . e((string) ($c['csp_hosts'] ?? '')) . '" autocapitalize="off" autocomplete="off" spellcheck="false"></label></section>'
         . '<section class="card form wide"><h2>' . t('settings.credentials') . '</h2><p class="hint">' . t('settings.credentials_hint') . '</p>'
         . '<div class="cols">'
         . '<label>' . t('login.user') . '<input type="text" name="username" value="' . e((string) $c['username']) . '" autocomplete="username"></label>'

@@ -60,6 +60,7 @@ function layout(string $title, string $body, array $o = []): string
         . '<link rel="icon" type="image/png" sizes="180x180" href="' . e(asset_url('/icon.png')) . '">'
         . '<link rel="apple-touch-icon" href="' . e(asset_url('/icon.png')) . '">'
         . '<script src="' . e(asset_url('/site.js')) . '"></script>'
+        . (string) cfg('head_code', '')
         . '<link rel="alternate" type="application/atom+xml" title="' . e($site) . '" href="' . e(url('/feed/atom')) . '">'
         . '<link rel="search" type="application/opensearchdescription+xml" title="' . e($site) . '" href="' . e(url('/open-search')) . '">'
         . '</head><body' . ($min ? ' class="minimal"' : '') . '>' . $header . $banner . '<main>' . $body . '</main>' . $footer . '</body></html>';
